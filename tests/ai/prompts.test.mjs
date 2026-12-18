@@ -13,7 +13,10 @@ const steps = (text, word) =>
     title: match[2],
   }));
 
-describe("prompts", () => {
+const IN_MANAGER_REPOSITORY =
+  existsSync(join(ROOT, "prompts")) && existsSync(join(ROOT, "README.uk.md"));
+
+describe("prompts", { skip: !IN_MANAGER_REPOSITORY }, () => {
   for (const name of NAMES) {
     test(`${name}: English and Ukrainian have the same steps in the same order`, () => {
       const en = steps(read(name, "en"), "Step");

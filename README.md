@@ -6,7 +6,7 @@ ai-agent-manager is a dependency-free Node.js (ESM) tool for [OpenCode](https://
 
 The manager does not depend on a vendor. Providers, models, profiles and roles are data files. GPT and Claude are the current seed entries only. OpenCode is the source of the available providers, models and their metadata. The manager invents none of them and tracks no cost or subscription.
 
-Release: 0.2.0. License: not chosen by the owner yet; MIT is recommended in [docs/license.md](docs/license.md).
+Release: 0.2.1. License: not chosen by the owner yet; MIT is recommended in [docs/license.md](docs/license.md).
 
 ## Quick Start
 
@@ -143,9 +143,9 @@ By hand, run from the project directory. `--root` selects the host project, `--f
 
 ```powershell
 git submodule add https://github.com/anatoliWeb/ai-agent-manager.git tools/ai-agent-manager
-git -C tools/ai-agent-manager checkout --detach v0.2.0
-node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.0 --dry-run
-node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.0
+git -C tools/ai-agent-manager checkout --detach v0.2.1
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.1 --dry-run
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.1
 node scripts/ai/ai-agent.mjs doctor
 node scripts/ai/ai-agent.mjs validate
 node scripts/ai/ai-agent.mjs git status

@@ -6,7 +6,7 @@ English: [../README.md](../README.md) (індекс документації а�
 
 Це інструмент розробки. Він не додає AI до вашого продукту і не змінює поведінку застосунків.
 
-**Версія релізу:** `0.2.0` (`package.json`, `ai-agent version`). **Версія формату конфігурації:** `1.1.0` (поле `standardVersion` у `.opencode/config/defaults.json`; `ai-agent doctor` друкує її). Це дві різні версії.
+**Версія релізу:** `0.2.1` (`package.json`, `ai-agent version`). **Версія формату конфігурації:** `1.1.0` (поле `standardVersion` у `.opencode/config/defaults.json`; `ai-agent doctor` друкує її). Це дві різні версії.
 **Версія OpenCode:** перевірено на `1.18.3`. Протестований діапазон: `1.x` до `1.18` (`openCode.testedMajor`, `openCode.testedMinorMax` у `defaults.json`). Новіша мінорна версія дає попередження, інша основна версія блокує запис конфігурації (див. [commands.md](commands.md)).
 
 ## Що це і навіщо
@@ -142,6 +142,6 @@ node scripts/ai/ai-agent.mjs run
 | [testing.md](testing.md)                             | Запуск тестів, покриття, 30 обов'язкових сценаріїв, файли тестів версії 0.2.0 (короткий англомовний огляд: [../testing.md](../testing.md)) |
 | [troubleshooting.md](troubleshooting.md)             | Типові проблеми та виправлення                                                                                                             |
 | [security.md](security.md)                           | Секрети, логи, дозволи, обробка даних                                                                                                      |
-| [CHANGELOG.md](CHANGELOG.md)                         | Журнал змін релізів (0.2.0, 0.1.0), історія формату конфігурації й порядок оновлення                                                       |
+| [CHANGELOG.md](CHANGELOG.md)                         | Журнал змін релізів (0.2.1, 0.2.0, 0.1.0), історія формату конфігурації й порядок оновлення                                                |
 
 Специфікації: [openspec/specs/](../../openspec/specs/). Заплановані задачі: [openspec/changes/roadmap-after-v0-1/tasks.md](../../openspec/changes/roadmap-after-v0-1/tasks.md). Англомовна документація: [../README.md](../README.md). Кореневий README: [../../README.uk.md](../../README.uk.md) (English: [../../README.md](../../README.md)).

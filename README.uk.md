@@ -6,7 +6,7 @@ ai-agent-manager це інструмент для [OpenCode](https://opencode.ai
 
 Менеджер не залежить від вендора. Провайдери, моделі, профілі й ролі це файли даних. GPT і Claude лише поточні початкові записи. Джерело доступних провайдерів, моделей і їхніх метаданих це OpenCode. Менеджер нічого з цього не вигадує й не веде обліку вартості чи підписок.
 
-Реліз: 0.2.0. Ліцензія: власник ще не обрав; рекомендація MIT у [docs/uk/license.md](docs/uk/license.md).
+Реліз: 0.2.1. Ліцензія: власник ще не обрав; рекомендація MIT у [docs/uk/license.md](docs/uk/license.md).
 
 ## Швидкий старт
 
@@ -143,9 +143,9 @@ node scripts/ai/ai-agent.mjs web stop
 
 ```powershell
 git submodule add https://github.com/anatoliWeb/ai-agent-manager.git tools/ai-agent-manager
-git -C tools/ai-agent-manager checkout --detach v0.2.0
-node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.0 --dry-run
-node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.0
+git -C tools/ai-agent-manager checkout --detach v0.2.1
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.1 --dry-run
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.1
 node scripts/ai/ai-agent.mjs doctor
 node scripts/ai/ai-agent.mjs validate
 node scripts/ai/ai-agent.mjs git status

@@ -2,6 +2,14 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.1] - 2026-12-18
+
+Patch release. No change of behaviour of the manager.
+
+### Fixed
+
+- The tests that are installed into a host project with `--with-tests` no longer assume files of the manager repository: `tests/ai/prompts.test.mjs` is skipped outside the manager repository, and `tests/ai/settings-layers.test.mjs` accepts a customized `defaults.json`. In v0.2.0 these two files made `node --test tests/ai/*.test.mjs` fail (15 tests) in a host that has its own `defaults.json`.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added
@@ -75,5 +83,6 @@ First standalone release. The code was extracted from a private project and has 
 - Not verified: native Linux and macOS, the interactive TUI, real paid provider requests.
 - Known limitations are listed in [README.md](README.md#limitations).
 
+[0.2.1]: https://github.com/anatoliWeb/ai-agent-manager/releases/tag/v0.2.1
 [0.2.0]: https://github.com/anatoliWeb/ai-agent-manager/releases/tag/v0.2.0
 [0.1.0]: https://github.com/anatoliWeb/ai-agent-manager/releases/tag/v0.1.0
