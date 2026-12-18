@@ -22,6 +22,6 @@
 
 ## 4. Repository
 
-- [ ] 4.1 (new) **[P1 · owner · dep: none]** The owner chooses a licence for the code and a copyright holder; until then no LICENSE file exists. Acceptance: LICENSE added and `package.json` updated by the owner's decision. Recommendation (see `docs/license.md`): MIT; nothing is assigned before the owner confirms.
+- [x] 4.1 (new) **[P1 · owner · dep: none]** The owner chooses a licence for the code and a copyright holder; until then no LICENSE file exists. Acceptance: LICENSE added and `package.json` updated by the owner's decision. Done in v0.2.3: the owner confirmed MIT on 2026-12-18; `LICENSE` (copyright holder anatoliWeb), `package.json`, both README files and `docs/license.md` (third-party licences of all 88 packages checked: permissive only).
 - [ ] 4.2 (new) **[P2 · ops · dep: none]** Continuous integration for the repository (unit tests, lint, format, OpenSpec validation). Acceptance: a workflow that runs the same commands as `npm test`, `npx eslint .`, `npx prettier --check .` and `openspec validate --all --strict`.
 - [ ] 4.3 (new) **[P3 · ops · dep: #1.1]** Re-check the install procedure on a project that is not the one the manager was built in, on Linux and macOS. Acceptance: recorded result for both systems.
