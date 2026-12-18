@@ -1,0 +1,4 @@
+node_modules
+.opencode/runtime
+.opencode/node_modules
+package-lock.json

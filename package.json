@@ -1,0 +1,28 @@
+{
+  "name": "ai-agent-manager",
+  "version": "0.1.0",
+  "description": "Provider-independent agent roles, profiles, failover, recovery and usage statistics for OpenCode.",
+  "type": "module",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/anatoliWeb/ai-agent-manager.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "ai-agent": "node scripts/ai/ai-agent.mjs",
+    "test": "node --test tests/ai/*.test.mjs",
+    "test:integration": "node --test --test-concurrency=1 tests/ai/integration.test.mjs tests/ai/integration-plugin.test.mjs",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.0.0",
+    "eslint": "^9.0.0",
+    "globals": "^15.0.0",
+    "prettier": "^3.0.0"
+  }
+}
