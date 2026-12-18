@@ -1,0 +1,44 @@
+{
+  "$comment": "Shared defaults. Override per computer in .opencode/local.json (ignored by Git) or with AI_* environment variables.",
+  "standardVersion": "1.1.0",
+  "profile": "hybrid",
+  "mode": "lite",
+  "autoFallback": true,
+  "autoRecovery": true,
+  "continuationNotes": [],
+  "disabledProviders": [],
+  "roleOverrides": {},
+  "maxAgents": 5,
+  "agentQueueSeconds": 300,
+  "fileLeases": true,
+  "leaseSeconds": 900,
+  "stats": {
+    "enabled": false,
+    "retentionDays": 30,
+    "maxMegabytes": 5
+  },
+  "maxRetries": 2,
+  "providerCooldownSeconds": 300,
+  "authCooldownSeconds": 3600,
+  "failuresToOpen": {
+    "quota": 1,
+    "auth": 1,
+    "rate_limit": 2,
+    "network": 2,
+    "timeout": 2,
+    "server": 2
+  },
+  "openCode": {
+    "testedMajor": 1,
+    "testedMinorMax": 18,
+    "bin": "",
+    "wslDistro": "",
+    "serverHostname": "127.0.0.1",
+    "providerTimeoutMs": 0,
+    "chunkTimeoutMs": 0,
+    "startupSeconds": 240,
+    "stallSeconds": 300,
+    "toolStallSeconds": 1800,
+    "adapter": ""
+  }
+}

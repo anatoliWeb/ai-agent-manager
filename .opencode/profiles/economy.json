@@ -1,0 +1,35 @@
+{
+  "id": "economy",
+  "description": "Cheaper models and fewer tokens. A stronger model is used only for the roles listed in escalation, when the task is marked complex (ai-agent run --escalate ROLE).",
+  "allowedProviders": ["gpt", "claude"],
+  "failover": "switch",
+  "fallback": {
+    "crossProvider": true,
+    "downgrade": true
+  },
+  "independentReview": true,
+  "roles": {
+    "orchestrator": "gpt-standard",
+    "architect": "claude-standard",
+    "planner": "gpt-economy",
+    "developer": "claude-economy",
+    "frontend": "claude-economy",
+    "backend": "gpt-economy",
+    "researcher": "claude-economy",
+    "reviewer": "gpt-standard",
+    "security": "claude-standard",
+    "qa": "gpt-economy",
+    "documentation": "gpt-economy",
+    "git-manager": "gpt-economy",
+    "openspec-manager": "gpt-economy",
+    "devops": "claude-economy"
+  },
+  "escalation": {
+    "architect": "claude-strong",
+    "security": "claude-strong",
+    "reviewer": "gpt-strong",
+    "orchestrator": "gpt-strong",
+    "developer": "claude-standard",
+    "backend": "gpt-standard"
+  }
+}

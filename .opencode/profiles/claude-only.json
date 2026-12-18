@@ -1,0 +1,28 @@
+{
+  "id": "claude-only",
+  "description": "Only Claude. No request goes to GPT. If Claude is unavailable the work pauses with the state saved.",
+  "allowedProviders": ["claude"],
+  "failover": "pause",
+  "fallback": {
+    "crossProvider": false,
+    "downgrade": true
+  },
+  "independentReview": false,
+  "roles": {
+    "orchestrator": "claude-strong",
+    "architect": "claude-strong",
+    "planner": "claude-strong",
+    "developer": "claude-standard",
+    "frontend": "claude-standard",
+    "backend": "claude-standard",
+    "researcher": "claude-standard",
+    "reviewer": "claude-strong",
+    "security": "claude-strong",
+    "qa": "claude-standard",
+    "documentation": "claude-economy",
+    "git-manager": "claude-economy",
+    "openspec-manager": "claude-standard",
+    "devops": "claude-standard"
+  },
+  "escalation": {}
+}

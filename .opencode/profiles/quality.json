@@ -1,0 +1,28 @@
+{
+  "id": "quality",
+  "description": "Strongest configured models for architecture, implementation, security and review. Falls back across the allowed providers.",
+  "allowedProviders": ["gpt", "claude"],
+  "failover": "switch",
+  "fallback": {
+    "crossProvider": true,
+    "downgrade": true
+  },
+  "independentReview": true,
+  "roles": {
+    "orchestrator": "gpt-strong",
+    "architect": "claude-strong",
+    "planner": "gpt-strong",
+    "developer": "claude-strong",
+    "frontend": "claude-strong",
+    "backend": "gpt-strong",
+    "researcher": "claude-strong",
+    "reviewer": "gpt-strong",
+    "security": "claude-strong",
+    "qa": "gpt-strong",
+    "documentation": "gpt-standard",
+    "git-manager": "gpt-standard",
+    "openspec-manager": "gpt-strong",
+    "devops": "claude-strong"
+  },
+  "escalation": {}
+}

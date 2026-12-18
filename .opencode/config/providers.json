@@ -1,0 +1,18 @@
+{
+  "$comment": "Logical providers used by profiles. `opencode` is the provider id in OpenCode. `enabledEnv` (optional) names an environment variable that switches the provider off or on on this computer. Providers in `blocked` are never enabled by the manager; add one only by an explicit user decision. Any provider that OpenCode offers can be added here; the manager core does not depend on a vendor.",
+  "providers": {
+    "gpt": {
+      "opencode": "openai",
+      "family": "GPT (OpenAI)",
+      "login": "opencode providers login openai",
+      "enabledEnv": "AI_OPENAI_ENABLED"
+    },
+    "claude": {
+      "opencode": "anthropic",
+      "family": "Claude (Anthropic)",
+      "login": "opencode providers login anthropic",
+      "enabledEnv": "AI_ANTHROPIC_ENABLED"
+    }
+  },
+  "blocked": ["openrouter", "opencode", "opencode-go", "ollama"]
+}

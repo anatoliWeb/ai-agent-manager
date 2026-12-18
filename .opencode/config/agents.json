@@ -1,0 +1,201 @@
+{
+  "$comment": "Registry of development roles. Role instructions and permissions live in .opencode/agents/<id>.md and never name a model. Models come from the active profile. `active: false` roles are not generated; their duties are covered by an active role.",
+  "agents": {
+    "orchestrator": {
+      "name": "Orchestrator",
+      "description": "Coordinates a cycle, splits work, delegates to roles and integrates results.",
+      "mode": "primary",
+      "active": true,
+      "preset": "orchestrator",
+      "effort": "high",
+      "duties": ["plan the cycle", "delegate", "integrate results", "final acceptance"],
+      "tools": ["read", "grep", "glob", "task", "todowrite", "bash (read-only git)"]
+    },
+    "architect": {
+      "name": "Architect",
+      "description": "Designs structure, boundaries and contracts before implementation.",
+      "mode": "all",
+      "active": true,
+      "preset": "planning",
+      "effort": "high",
+      "duties": ["architecture options", "boundaries", "design documents"],
+      "tools": ["read", "grep", "glob", "edit (ask)", "webfetch (ask)"]
+    },
+    "planner": {
+      "name": "Planner",
+      "description": "Turns requirements into ordered tasks with acceptance criteria.",
+      "mode": "all",
+      "active": true,
+      "preset": "planning",
+      "effort": "medium",
+      "duties": ["task breakdown", "dependencies", "acceptance criteria"],
+      "tools": ["read", "grep", "glob", "edit (ask)", "todowrite"]
+    },
+    "developer": {
+      "name": "Developer",
+      "description": "Implements and refactors code in any stack.",
+      "mode": "subagent",
+      "active": true,
+      "preset": "developer",
+      "effort": "medium",
+      "duties": ["implement tasks", "fix defects", "keep style of surrounding code"],
+      "tools": ["read", "edit", "bash (ask)", "grep", "glob"]
+    },
+    "frontend": {
+      "name": "Frontend Developer",
+      "description": "Implements user interface code and styles; also covers UI/UX design duties.",
+      "mode": "subagent",
+      "active": true,
+      "preset": "developer",
+      "effort": "medium",
+      "duties": ["UI code", "styles", "accessibility basics", "responsive layout"],
+      "tools": ["read", "edit", "bash (ask)", "grep", "glob"]
+    },
+    "backend": {
+      "name": "Backend Developer",
+      "description": "Implements services, data access and integrations; also covers database duties.",
+      "mode": "subagent",
+      "active": true,
+      "preset": "developer",
+      "effort": "medium",
+      "duties": ["services", "data access", "migrations (with confirmation)", "integrations"],
+      "tools": ["read", "edit", "bash (ask)", "grep", "glob"]
+    },
+    "researcher": {
+      "name": "Researcher",
+      "description": "Reads code, documentation and sources and reports facts without editing; also covers analyst duties.",
+      "mode": "subagent",
+      "active": true,
+      "preset": "readonly-web",
+      "effort": "medium",
+      "duties": ["find facts", "compare options", "cite sources"],
+      "tools": ["read", "grep", "glob", "webfetch (ask)", "websearch (ask)"]
+    },
+    "reviewer": {
+      "name": "Code Reviewer",
+      "description": "Independent review of changes for correctness, regressions and missing tests. Read-only.",
+      "mode": "subagent",
+      "active": true,
+      "preset": "readonly",
+      "effort": "high",
+      "duties": ["review diffs", "find regressions", "check tests", "report by severity"],
+      "tools": ["read", "grep", "glob", "bash (read-only git)"]
+    },
+    "security": {
+      "name": "Security Auditor",
+      "description": "Audits secrets, permissions, data handling and dependencies. Read-only.",
+      "mode": "subagent",
+      "active": true,
+      "preset": "readonly",
+      "effort": "high",
+      "duties": ["secret exposure", "permission scope", "unsafe commands", "data leaks"],
+      "tools": ["read", "grep", "glob", "bash (read-only git)"]
+    },
+    "qa": {
+      "name": "QA Engineer",
+      "description": "Writes and runs tests and reports results with evidence; also covers performance checks.",
+      "mode": "subagent",
+      "active": true,
+      "preset": "developer",
+      "effort": "medium",
+      "duties": ["test design", "run suites", "report evidence", "measure performance"],
+      "tools": ["read", "edit", "bash (ask)", "grep", "glob"]
+    },
+    "documentation": {
+      "name": "Documentation",
+      "description": "Writes and updates documentation and changelogs.",
+      "mode": "subagent",
+      "active": true,
+      "preset": "docs",
+      "effort": "low",
+      "duties": ["user documentation", "changelog", "examples"],
+      "tools": ["read", "edit", "grep", "glob"]
+    },
+    "git-manager": {
+      "name": "Git Manager",
+      "description": "Inspects status and diffs, groups changes and prepares commits; never pushes or rewrites history without explicit permission.",
+      "mode": "subagent",
+      "active": true,
+      "preset": "git",
+      "effort": "low",
+      "duties": ["status and diff review", "logical commit groups", "secret check before commit"],
+      "tools": ["read", "grep", "glob", "bash (git)"]
+    },
+    "openspec-manager": {
+      "name": "OpenSpec Manager",
+      "description": "Maintains OpenSpec changes, specs and task status; ticks tasks only with evidence.",
+      "mode": "subagent",
+      "active": true,
+      "preset": "planning",
+      "effort": "medium",
+      "duties": ["proposals", "specs", "task status", "validation"],
+      "tools": ["read", "edit (ask)", "grep", "glob", "bash (ask)"]
+    },
+    "devops": {
+      "name": "DevOps",
+      "description": "Handles build, container and pipeline configuration; also covers maintenance and integration duties. Destructive operations require confirmation.",
+      "mode": "subagent",
+      "active": true,
+      "preset": "developer",
+      "effort": "medium",
+      "duties": ["build scripts", "containers", "pipelines", "environment checks"],
+      "tools": ["read", "edit", "bash (ask)", "grep", "glob"]
+    },
+    "analyst": {
+      "name": "Analyst",
+      "description": "Data and requirement analysis.",
+      "mode": "subagent",
+      "active": false,
+      "coveredBy": "researcher"
+    },
+    "ui-ux": {
+      "name": "UI/UX Designer",
+      "description": "Interface and interaction design.",
+      "mode": "subagent",
+      "active": false,
+      "coveredBy": "frontend"
+    },
+    "database": {
+      "name": "Database Specialist",
+      "description": "Schema, queries and migrations.",
+      "mode": "subagent",
+      "active": false,
+      "coveredBy": "backend"
+    },
+    "performance": {
+      "name": "Performance Engineer",
+      "description": "Profiling and optimization.",
+      "mode": "subagent",
+      "active": false,
+      "coveredBy": "qa"
+    },
+    "maintenance": {
+      "name": "Maintenance Agent",
+      "description": "Dependency and housekeeping updates.",
+      "mode": "subagent",
+      "active": false,
+      "coveredBy": "devops"
+    },
+    "integration": {
+      "name": "Integration Specialist",
+      "description": "Third-party and cross-system integration.",
+      "mode": "subagent",
+      "active": false,
+      "coveredBy": "backend"
+    }
+  },
+  "presets": {
+    "orchestrator": "read-only git, task delegation to active roles, no direct edits",
+    "planning": "edit asks, read-only git, no destructive shell",
+    "developer": "edit allowed, shell asks, destructive shell denied",
+    "readonly": "edit denied, shell limited to read-only git and search",
+    "readonly-web": "edit denied, shell limited to read-only git and search, web asks",
+    "docs": "edit allowed, shell limited to read-only git",
+    "git": "edit denied, git allowed, commit and push ask, history rewrite denied"
+  },
+  "roleDefaults": {
+    "primaryRole": "orchestrator",
+    "reviewRoles": ["reviewer", "security"],
+    "executorRoles": ["developer", "frontend", "backend", "devops", "qa"]
+  }
+}

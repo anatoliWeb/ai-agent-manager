@@ -1,0 +1,28 @@
+{
+  "id": "gpt-only",
+  "description": "Only GPT. No request goes to Claude. If GPT is unavailable the work pauses with the state saved.",
+  "allowedProviders": ["gpt"],
+  "failover": "pause",
+  "fallback": {
+    "crossProvider": false,
+    "downgrade": true
+  },
+  "independentReview": false,
+  "roles": {
+    "orchestrator": "gpt-strong",
+    "architect": "gpt-strong",
+    "planner": "gpt-strong",
+    "developer": "gpt-standard",
+    "frontend": "gpt-standard",
+    "backend": "gpt-standard",
+    "researcher": "gpt-standard",
+    "reviewer": "gpt-strong",
+    "security": "gpt-strong",
+    "qa": "gpt-standard",
+    "documentation": "gpt-economy",
+    "git-manager": "gpt-economy",
+    "openspec-manager": "gpt-standard",
+    "devops": "gpt-standard"
+  },
+  "escalation": {}
+}

@@ -1,0 +1,28 @@
+{
+  "id": "hybrid",
+  "description": "GPT and Claude by role. If one provider fails, all roles move to the other. Reviewer uses a different provider than the developers while both are up.",
+  "allowedProviders": ["gpt", "claude"],
+  "failover": "switch",
+  "fallback": {
+    "crossProvider": true,
+    "downgrade": true
+  },
+  "independentReview": true,
+  "roles": {
+    "orchestrator": "gpt-strong",
+    "architect": "claude-strong",
+    "planner": "gpt-strong",
+    "developer": "claude-standard",
+    "frontend": "claude-standard",
+    "backend": "gpt-standard",
+    "researcher": "claude-standard",
+    "reviewer": "gpt-strong",
+    "security": "claude-strong",
+    "qa": "gpt-standard",
+    "documentation": "gpt-economy",
+    "git-manager": "gpt-economy",
+    "openspec-manager": "gpt-standard",
+    "devops": "claude-standard"
+  },
+  "escalation": {}
+}
