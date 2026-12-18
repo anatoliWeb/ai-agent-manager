@@ -1,5 +1,7 @@
 # Моделі та профілі
 
+English: [../models-and-profiles.md](../models-and-profiles.md)
+
 > Призначення: пояснити реєстр псевдонімів моделей, п'ять базових профілів, правила заміни моделі й додавання профілю.
 
 Ролі: [roles.md](roles.md). Архітектура вибору моделі: [architecture.md](architecture.md).
@@ -32,6 +34,15 @@
 | `quality`     | gpt, claude          | switch   | так           | так       | так              |
 
 Профіль за замовчуванням: `hybrid` (`defaults.json`). Власний профіль це новий JSON-файл у `.opencode/profiles/`, зміни коду не потрібні.
+
+### Який профіль обрати
+
+Менеджер не припускає, що GPT чи Claude існують: профіль обирають за провайдерами, які реально підключені до OpenCode.
+
+1. `ai-agent providers --check` показує підключених провайдерів (`підключено` або `не підключено`), `ai-agent models --check` показує, чи є моделі реєстру в `opencode models`.
+2. `hybrid`, `economy` і `quality` потребують двох дозволених провайдерів; `gpt-only` і `claude-only` потребують одного. Профіль зі своїми провайдерами складають за розділом «Як додати власний профіль».
+3. `economy` бере нижчі рівні, де це можливо, `quality` бере найсильніші псевдоніми; `hybrid` лишається профілем за замовчуванням.
+4. `ai-agent profiles` друкує профілі, `ai-agent use <профіль>` застосовує вибраний. Промпт [../../prompts/INSTALL.uk.md](../../prompts/INSTALL.uk.md) пропонує профіль так само й застосовує його лише після підтвердження користувача.
 
 ## Матриця роль x профіль
 
@@ -108,7 +119,7 @@ node scripts/ai/ai-agent.mjs models --check
 node scripts/ai/ai-agent.mjs apply
 ```
 
-`models --check` порівнює записи реєстру з виводом `opencode models`. Код виходу 1, якщо якась модель відсутня («MISSING») або список не вдалося отримати. `apply` перегенерує overlay. Якщо `defaultVariant` не входить у `variants`, `validate` дає помилку.
+`models --check` порівнює записи реєстру з виводом `opencode models`. Код виходу 1, якщо якась модель відсутня («ВІДСУТНІЙ»; англійською «MISSING») або список не вдалося отримати. `apply` перегенерує overlay. Якщо `defaultVariant` не входить у `variants`, `validate` дає помилку.
 
 ## Як додати провайдера або псевдонім
 
@@ -160,4 +171,4 @@ node scripts/ai/ai-agent.mjs use claude-lean
 
 `allowedProviders` профілю це білий список провайдерів, які можуть отримувати контекст сесії (промпти, фрагменти коду, вивід команд). Менеджер записує в `enabled_providers` лише їх, мінус провайдерів, вимкнених налаштуваннями. Тому профіль `gpt-only` не відправляє нічого до Anthropic, навіть якщо логіни обох підключено.
 
-Сторонні провайдери зі списку `blocked` у `providers.json` (`openrouter`, `opencode`, `opencode-go`, `ollama`) менеджер не вмикає ніколи; `providers --check` позначає їх як `(connected, ignored)`, якщо логін є. Додати провайдера до дозволених можна лише явним рішенням власника: редагуванням `providers.json`, `models.json` і профілю. Докладніше: [security.md](security.md).
+Сторонні провайдери зі списку `blocked` у `providers.json` (`openrouter`, `opencode`, `opencode-go`, `ollama`) менеджер не вмикає ніколи; `providers --check` позначає їх як `(підключено, ігнорується)` (англійською `(connected, ignored)`), якщо логін є. Додати провайдера до дозволених можна лише явним рішенням власника: редагуванням `providers.json`, `models.json` і профілю. Докладніше: [security.md](security.md).

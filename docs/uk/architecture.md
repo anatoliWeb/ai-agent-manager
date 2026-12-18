@@ -1,5 +1,7 @@
 # Архітектура
 
+English: [../architecture.md](../architecture.md)
+
 > Призначення: показати, з яких компонентів складається менеджер, як рухаються дані й які шари конфігурації діють.
 
 Огляд і карта файлів: [README.md](README.md).
@@ -25,9 +27,22 @@
 - плагін `.opencode/plugins/ai-agent-manager.js`: імпортує `scripts/ai/lib/*` і записує збої інтерактивних сесій у той самий стан;
 - адаптер версії OpenCode `scripts/ai/lib/adapter/` (див. нижче).
 
+Частини версії 0.2.0, які теж не входять до 11 компонентів:
+
+| Частина        | Файли                                                                                                                                                                | Що робить                                                                                                                                      |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Локалізація    | `scripts/ai/lib/i18n/index.mjs`, `scripts/ai/lib/i18n/catalog/<область>.mjs`                                                                                         | `languageOf(ctx)` і `t(ctx, key, params)`: тексти команд українською й англійською                                                             |
+| Перевизначення | `scripts/ai/lib/overrides.mjs`, `scripts/ai/lib/config-store.mjs`, `scripts/ai/lib/cli/settings.mjs`                                                                 | Блок `overrides` у `local.json`, команда `ai-agent config`                                                                                     |
+| Аналітика      | `scripts/ai/lib/outcomes.mjs`, `scripts/ai/lib/ledger.mjs`, `scripts/ai/lib/analytics.mjs`, `scripts/ai/lib/cli/task.mjs`, `scripts/ai/lib/cli/analytics.mjs`        | Журнал результатів `outcomes.jsonl`, команди `task`, частка успіху за моделлю, агентом чи провайдером ([analytics.md](analytics.md))           |
+| AI Advisor     | `scripts/ai/lib/advisor/{recommend,simulate,payload,model,answer,proposals,apply,index}.mjs`, `scripts/ai/lib/cli/advisor.mjs`, `scripts/ai/lib/web/advisor-api.mjs` | Детерміновані рекомендації й симулятор; необов'язковий виклик AI; пропозиції з переглядом, застосуванням і відкатом ([advisor.md](advisor.md)) |
+| Вебпанель      | `scripts/ai/lib/web/{server,api,ports,runtime,open}.mjs`, `scripts/ai/lib/cli/web.mjs`, статичні файли `scripts/ai/web/public/`                                      | `node:http` віддає файли й JSON API на loopback; без npm-залежностей ([web-panel.md](web-panel.md))                                            |
+| Git-інтеграція | `.opencode/ai-agent-bootstrap.mjs`, `scripts/ai/lib/cli/git.mjs`                                                                                                     | Bootstrap відновлює закріплену версію; `git status` і `git untrack` ([git-integration.md](git-integration.md))                                 |
+
+Вебпанель має власні каталоги `scripts/ai/web/public/i18n/en.json` і `uk.json`. Каталоги повідомлень команд мають області `common`, `status`, `doctor`, `run`, `install`, `stats`, `config`, `web` і `git`; тест перевіряє, що обидві мови мають однакові ключі й однакові плейсхолдери.
+
 ## Режими
 
-Режим береться з `AI_AGENT_MODE` > `.opencode/local.json` (`mode`) > `defaults.json` (`lite`).
+Режим береться з `AI_AGENT_MODE` > `.opencode/local.json` (`mode`) > `defaults.json` (`lite`). Ключ `mode` не входить до списку користувацьких перевизначень ([configuration.md](configuration.md#шари-налаштувань)).
 
 | Режим           | `ai-agent run`                                                  | Процеси                                            |
 | --------------- | --------------------------------------------------------------- | -------------------------------------------------- |
@@ -85,6 +100,8 @@
 
 Затримку першого запуску (70-150 с, один раз на клон) спричиняє OpenCode: він встановлює `@opencode-ai/plugin` у `.opencode/`. Supervisor чекає готовності до `openCode.startupSeconds` (240 с).
 
+Вебпанель це окремий необов'язковий процес, який не входить до цього сервера ([web-panel.md](web-panel.md)).
+
 ## Потік даних
 
 ```text
@@ -93,7 +110,7 @@
                          v
                  loadRegistry + validateRegistry
                          |
- env AI_*  >  .opencode/local.json  >  defaults.json     (resolveSettings)
+ перевизначення > env AI_* > local.json > defaults.json > вбудовані   (resolveSettings)
                          |
                          v
    state.json (стан провайдерів) --> resolveProfile (Model Router)
@@ -118,19 +135,28 @@
 
    режим lite (ai-agent run, типово) - звичайний TUI opencode:
         плагін --> recordProviderFailure --> state.json  (перемикання при наступному запуску)
+
+   необов'язкова вебпанель (ai-agent web start): читає ті самі файли стану, пише лише
+   через ті самі функції, що й командний рядок (config set, use, provider, assign)
 ```
 
 ## Шари конфігурації
 
 Налаштування менеджера (`resolveSettings` у `scripts/ai/lib/context.mjs`):
 
-| Пріоритет    | Джерело                          | У Git |
-| ------------ | -------------------------------- | ----- |
-| 1 (найвищий) | Змінні середовища `AI_*`         | -     |
-| 2            | `.opencode/local.json`           | ні    |
-| 3            | `.opencode/config/defaults.json` | так   |
+| Пріоритет    | Джерело                                                                                         | У Git |
+| ------------ | ----------------------------------------------------------------------------------------------- | ----- |
+| 1 (найвищий) | Перевизначення користувача: блок `overrides` у `.opencode/local.json` (`config set`, вебпанель) | ні    |
+| 2            | Змінні середовища `AI_*`                                                                        | -     |
+| 3            | `.opencode/local.json` без блоку `overrides`                                                    | ні    |
+| 4            | `.opencode/config/defaults.json`                                                                | так   |
+| 5            | Вбудовані значення (код)                                                                        | так   |
 
-Звичайні ключі з `local.json` замінюють ключі з `defaults.json` цілком (`failuresToOpen` у `local.json` замінює весь об'єкт); ключі `openCode` зливаються на один рівень. Команда `status` показує джерело змінених налаштувань (`settings source`).
+Стан часу виконання (`.opencode/runtime/*`) ніколи не є джерелом налаштувань. Шар 1 діє лише для ключів із таблиці в [configuration.md](configuration.md#шари-налаштувань); блокування (`AI_STATS` і `AI_WEB_ENABLED` зі значенням хиби) шар 1 не обходить.
+
+Звичайні ключі з `local.json` замінюють ключі з `defaults.json` цілком (`failuresToOpen` у `local.json` замінює весь об'єкт); ключі `openCode` зливаються на один рівень. Команда `status` показує джерело змінених налаштувань (`settings source`), а `ai-agent config list` показує джерело кожного користувацького ключа.
+
+`resolveSettings(ctx)` повертає `{ settings, sources, details, locks }`. `sources` зберігає форму версії 0.1.0 (ключ верхнього рівня -> мітка). `details` відображає кожен ключ таблиці (через крапку) на `builtin`, `defaults`, `local`, `env <ІМ'Я>` або `override`. `locks` відображає заблокований ключ на рядок із причиною.
 
 Згенерована конфігурація OpenCode:
 
@@ -198,5 +224,7 @@
 | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Відстежується                             | `.opencode/config/*`, `.opencode/profiles/*`, `.opencode/agents/*`, `.opencode/plugins/*`, `opencode.jsonc`, `scripts/ai/**`, `tests/ai/**`, `docs/uk/**`, блок у `.gitignore`, скрипти в `package.json`    |
 | Ігнорується (керований блок `.gitignore`) | `.opencode/runtime/`, `.opencode/local.json`, `.opencode/opencode.jsonc`, `.opencode/node_modules/`, `.opencode/package.json`, `.opencode/package-lock.json`, `.opencode/bun.lock*`, `.opencode/.gitignore` |
+
+У проєкті-господарі в режимі `pinned` рушій (`scripts/ai/**`, `.opencode/plugins/ai-agent-manager.js`) і згенеровані файли ігноруються Git, а відстежуються lock-файл, bootstrap і власні налаштування; таблиця класів файлів: [git-integration.md](git-integration.md#класи-файлів).
 
 Стан між сесіями зберігається лише в `.opencode/runtime/`; запис атомарний (тимчасовий файл і перейменування) під lock-файлом із виявленням застарілого lock. Це дозволяє кільком сесіям і субагентам писати одночасно.
