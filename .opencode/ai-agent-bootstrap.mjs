@@ -33,7 +33,7 @@ const TEXT = {
     verified: "verified: commit, tag, manifest and {count} managed files match the lock",
     checked: "check only: nothing was written to the project",
     installing: "installing from the verified source",
-    next: "next: node scripts/ai/ai-agent.mjs doctor, then validate",
+    next: "next: {command} doctor, then validate",
     error: "error: {message}",
   },
   uk: {
@@ -46,7 +46,7 @@ const TEXT = {
       "перевірено: коміт, тег, маніфест і {count} керованих файлів збігаються з lock-файлом",
     checked: "лише перевірка: у проєкт нічого не записано",
     installing: "встановлення з перевіреного джерела",
-    next: "далі: node scripts/ai/ai-agent.mjs doctor, потім validate",
+    next: "далі: {command} doctor, потім validate",
     error: "помилка: {message}",
   },
 };
@@ -85,6 +85,23 @@ function hashOf(root, path) {
     : Buffer.from(content.toString("latin1").replace(/\r\n/g, "\n"), "latin1");
   return createHash("sha256").update(text).digest("hex");
 }
+const isSafeSubmodule = (path) =>
+  typeof path === "string" &&
+  /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/.test(path) &&
+  path.split("/").every((part) => part !== "." && part !== "..");
+
+function commandOf(root, lock) {
+  if (lock.gitMode !== "submodule") return "node scripts/ai/ai-agent.mjs";
+  const direct = `node ${lock.submodule}/scripts/ai/ai-agent.mjs --root .`;
+  try {
+    const scripts = JSON.parse(readFileSync(inside(root, "package.json"), "utf8")).scripts;
+    if (scripts?.["ai-agent"] === direct) return "npm run ai-agent --";
+  } catch {
+    // no readable package.json: use the direct command
+  }
+  return direct;
+}
+
 const isSafePath = (path) =>
   typeof path === "string" &&
   path !== "" &&
@@ -139,7 +156,10 @@ function readLock(root) {
       throw new Stop(2, `${LOCK} has an invalid entry: ${file}`);
     }
   }
-  if (lock.submodule !== undefined && !isSafePath(lock.submodule)) {
+  if (
+    (lock.gitMode === "submodule" || lock.submodule !== undefined) &&
+    !isSafeSubmodule(lock.submodule)
+  ) {
     throw new Stop(2, `${LOCK} has an invalid submodule path`);
   }
   return lock;
@@ -148,7 +168,25 @@ function readLock(root) {
 const managedEntries = (lock) =>
   Object.entries(lock.files).filter(([, entry]) => entry.kind === "managed");
 
+function sourceEntries(root, lock) {
+  if (lock.gitMode !== "submodule") return managedEntries(lock);
+  return Object.entries(lock.files).filter(
+    ([path, entry]) =>
+      entry.kind === "managed" || (entry.kind === "seed" && hashOf(root, path) === entry.sha256),
+  );
+}
+
 function isUpToDate(root, lock) {
+  if (lock.gitMode === "submodule") {
+    const dir = inside(root, lock.submodule);
+    const owned = Object.entries(lock.files).filter(([, entry]) => entry.kind !== "seed");
+    return (
+      existsSync(join(dir, ".git")) &&
+      git(dir, ["rev-parse", "HEAD"]) === lock.commit &&
+      existsSync(inside(root, ".opencode/opencode.jsonc")) &&
+      owned.every(([path, entry]) => hashOf(root, path) === entry.sha256)
+    );
+  }
   if (!existsSync(inside(root, ENGINE))) return false;
   return managedEntries(lock).every(([path, entry]) => hashOf(root, path) === entry.sha256);
 }
@@ -172,7 +210,7 @@ function samePath(a, b) {
   return norm(a) === norm(b);
 }
 
-function verifySource(source, lock, submodule) {
+function verifySource(source, lock, submodule, root) {
   const top = git(source, ["rev-parse", "--show-toplevel"]);
   if (!top || !samePath(top, source)) return ["the source is not the top folder of a Git checkout"];
   const problems = [];
@@ -200,7 +238,7 @@ function verifySource(source, lock, submodule) {
   if (manifest.version !== lock.version) {
     problems.push(`manifest version ${manifest.version} is not the pinned ${lock.version}`);
   }
-  for (const [path, entry] of managedEntries(lock)) {
+  for (const [path, entry] of sourceEntries(root, lock)) {
     if (hashOf(source, path) !== entry.sha256) problems.push(`${path} differs from the lock`);
   }
   if (git(source, ["status", "--porcelain", "--untracked-files=no"]) !== "") {
@@ -267,13 +305,20 @@ const stripUrl = (url) =>
       return user ? `${scheme}${user}@` : scheme;
     });
 
+function hasHiddenParts(url) {
+  if (/[?#]/.test(url)) return true;
+  const authority = /^([a-z][a-z0-9+.-]*):\/\/([^/]*)@/i.exec(url.trim());
+  if (!authority) return false;
+  return !/^(ssh|git\+ssh)$/i.test(authority[1]) || authority[2].includes(":");
+}
+
 function submoduleUrl(root, path) {
   const listed = git(root, ["config", "-f", ".gitmodules", "--null", "--get-regexp", "path$"], {
     raw: true,
   });
   for (const entry of (listed ?? "").split("\0").filter(Boolean)) {
     const [key, value] = entry.split("\n");
-    if (/^submodule\..+\.path$/.test(key) && value.replace(/\\/g, "/") === path) {
+    if (/^submodule\..+\.path$/.test(key) && value?.replace(/\\/g, "/") === path) {
       return git(root, ["config", "-f", ".gitmodules", "--get", `${key.slice(0, -4)}url`]);
     }
   }
@@ -286,7 +331,14 @@ function submoduleSource(options, lock, root, say) {
     throw new Stop(2, "the lock remote is not an https or ssh address; the submodule is not used");
   }
   const url = submoduleUrl(root, path);
-  if (url === null || stripUrl(url) !== lock.remote) {
+  if (url !== null && hasHiddenParts(url)) {
+    throw new Stop(
+      1,
+      `the .gitmodules url of ${path} has credentials, a query or a fragment; nothing was written`,
+      [`fix: use the plain url ${lock.remote} in .gitmodules`],
+    );
+  }
+  if (url === null || url.trim() !== stripUrl(lock.remote)) {
     throw new Stop(
       1,
       `the .gitmodules url of ${path} is ${url ?? "missing"}, but the lock pins ${lock.remote}; nothing was written`,
@@ -347,11 +399,11 @@ function main(argv, env) {
   say("start", { version: lock.version, commit: lock.commit.slice(0, 7) });
   if (!options.verifySource && isUpToDate(root, lock)) {
     say("upToDate");
-    say("next");
+    say("next", { command: commandOf(root, lock) });
     return 0;
   }
   const source = chooseSource(options, lock, env, say, root);
-  const problems = verifySource(source.dir, lock, source.submodule);
+  const problems = verifySource(source.dir, lock, source.submodule, root);
   if (problems.length > 0) {
     if (source.pending) rmSync(source.dir, { recursive: true, force: true });
     if (source.cache) {
@@ -367,7 +419,7 @@ function main(argv, env) {
     source.dir = source.pending;
   }
   say("source", { dir: source.dir });
-  say("verified", { count: managedEntries(lock).length });
+  say("verified", { count: sourceEntries(root, lock).length });
   if (options.check) {
     say("checked");
     return 0;
@@ -389,7 +441,7 @@ function main(argv, env) {
     { stdio: "inherit", windowsHide: true },
   );
   if (installer.status !== 0) throw new Stop(1, `the installer exited with ${installer.status}`);
-  say("next");
+  say("next", { command: commandOf(root, lock) });
   return 0;
 }
 

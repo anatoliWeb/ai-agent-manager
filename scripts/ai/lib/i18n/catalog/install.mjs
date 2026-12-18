@@ -32,7 +32,7 @@ export default {
     "install.err.groupInvalid": 'manifest group "{name}" is invalid',
     "install.err.lockInvalid": "{lock} is invalid: {reason}",
     "install.err.lockUnsupported": "unsupported lock format",
-    "install.err.lockGitMode": 'gitMode must be "vendored" or "pinned"',
+    "install.err.lockGitMode": 'gitMode must be "vendored", "pinned" or "submodule"',
     "install.err.lockPinned": "a pinned lock needs a commit and an https or ssh remote",
     "install.err.lockKind": 'bad entry for "{key}": kind must be managed or seed',
     "install.err.lockHash": 'bad entry for "{key}": sha256 must be 64 hex characters',
@@ -52,7 +52,7 @@ export default {
       "pinned mode needs an https or ssh `origin` remote on the source; run `git remote add origin <url>` in the clone",
     "install.err.pinnedDirty":
       "pinned mode needs a clean checkout, but the source has uncommitted changes; commit or stash them",
-    "install.err.gitModeUnknown": 'unknown git mode "{mode}"; use vendored or pinned',
+    "install.err.gitModeUnknown": 'unknown git mode "{mode}"; use vendored, pinned or submodule',
     "install.err.gitModeSwitch":
       "this project is in {current} mode; --git-mode {requested} cannot change it here (to move to pinned, run `ai-agent git untrack`)",
     "install.err.journalInvalid": "backup journal is invalid: {reason}",
@@ -145,11 +145,51 @@ export default {
     "install.doctor.missing.pinned": "run `node {path}`",
     "install.doctor.pristine": "all {count} managed files match the lock",
     "install.doctor.submodule.ok": "{path}: initialised, HEAD equals the locked commit",
-    "install.doctor.submodule.absent": "{path}: not initialised; run `node {bootstrap}`",
+    "install.doctor.submodule.absent":
+      "{path}: not initialised; run `git submodule update --init -- {path}` (or `node {bootstrap}`)",
     "install.doctor.submodule.moved":
       "{path}: HEAD {head} is not the locked commit {commit}; run `git -C {path} checkout {commit}` or reinstall with `ai-agent install --from {path}`",
+    "install.doctor.submodule.dirty":
+      "{path}: tracked files of the submodule have uncommitted changes, and the launcher loads this code at every OpenCode start; inspect them with `git -C {path} status` and discard them with `git -C {path} checkout -- .`",
 
-    "install.err.lockSubmodule": "submodule must be a relative path inside the project",
+    "install.err.lockSubmodule":
+      "submodule must be a relative path inside the project, made of letters, digits, '.', '_' and '-' separated by '/'",
+    "install.err.submodulePath":
+      "the submodule path {path} is not allowed: use only letters, digits, '.', '_' and '-' in folder names, separated by '/', without '.' or '..'; nothing was written",
+    "install.err.submoduleNotRegistered":
+      "the source is not a registered Git submodule of this project; add it with `git submodule add <url> <path>` and run the installer from that folder",
+    "install.err.twoIntegrations":
+      "the registered submodule {path} cannot be combined with the {mode} mode: that would be two integrations of the manager; use the submodule mode (the default for a submodule) or remove the engine copy",
+    "install.err.submoduleSwitch":
+      "this project uses the submodule mode; --git-mode {requested} cannot change it (run `ai-agent uninstall --managed`, then install again)",
+    "install.err.submoduleNoRemote":
+      "the submodule {path} needs an https or ssh `origin` remote; check `git -C {path} remote -v`",
+    "install.err.submoduleDirty":
+      "the submodule {path} has uncommitted changes; commit or discard them (`git -C {path} status`) and check out the stable tag",
+    "install.err.submoduleTag":
+      "the submodule {path} is not at the release tag {tag}; check it out with `git -C {path} checkout --detach {tag}`",
+    "install.err.submoduleNoTests":
+      "--with-tests is not used in the submodule mode: the manager tests run inside the submodule",
+    "install.err.migrateModified":
+      "engine copies differ from the lock and nothing was changed: {list}; restore them with `ai-agent install --from <clone> --force` or drop your edits before the migration",
+    "install.line.submoduleMode":
+      "git mode: submodule; the engine stays in the submodule and the launcher {launcher} loads it; no copy of the engine is made",
+    "install.line.migration":
+      "migration to the submodule mode (from {from}): {count} engine file(s) leave the project",
+    "install.line.unstaged":
+      "removed {count} file(s) from the Git index (git rm --cached); nothing was committed",
+    "install.line.willUnstage":
+      "{count} of them are tracked by Git; --yes also removes them from the index (nothing is committed)",
+    "install.line.migrateConfirm":
+      "the migration is a dry run until confirmed: run again with --yes to apply it",
+    "install.rollback.restaged": "put {count} file(s) back into the Git index",
+    "install.doctor.mode.submodule":
+      "submodule: the engine runs from the submodule through the launcher; no copy in this project",
+    "install.doctor.missing.submodule": "run `node {path}`",
+    "install.doctor.twoIntegrations":
+      "{path} exists next to the submodule {submodule}: two integrations of the manager; remove the copy (`ai-agent install --rollback` undoes a migration)",
+    "install.managed.plan.launcher": "remove: {path} (plugin launcher)",
+    "install.managed.done.launcher": "removed: {path} (plugin launcher)",
     "install.err.linkEscape":
       "refusing to touch {path}: a link in its folder path leads outside the project",
     "install.line.submodule": "submodule: {path} (recorded in the lock)",
@@ -238,7 +278,7 @@ export default {
     "install.err.groupInvalid": 'група маніфесту "{name}" некоректна',
     "install.err.lockInvalid": "{lock} некоректний: {reason}",
     "install.err.lockUnsupported": "непідтримуваний формат lock-файлу",
-    "install.err.lockGitMode": 'gitMode має бути "vendored" або "pinned"',
+    "install.err.lockGitMode": 'gitMode має бути "vendored", "pinned" або "submodule"',
     "install.err.lockPinned":
       "для режиму pinned у lock-файлі потрібні коміт і віддалений https- або ssh-адрес",
     "install.err.lockKind": 'некоректний запис "{key}": kind має бути managed або seed',
@@ -259,7 +299,8 @@ export default {
       "режиму pinned потрібен віддалений https- або ssh-адрес `origin` у джерелі; виконайте в клоні `git remote add origin <url>`",
     "install.err.pinnedDirty":
       "режиму pinned потрібен чистий клон, а в джерелі є незафіксовані зміни; закомітьте або відкладіть їх",
-    "install.err.gitModeUnknown": 'невідомий режим git "{mode}"; використайте vendored або pinned',
+    "install.err.gitModeUnknown":
+      'невідомий режим git "{mode}"; використайте vendored, pinned або submodule',
     "install.err.gitModeSwitch":
       "проєкт працює в режимі {current}; --git-mode {requested} тут його не змінить (щоб перейти на pinned, виконайте `ai-agent git untrack`)",
     "install.err.journalInvalid": "журнал резервної копії некоректний: {reason}",
@@ -351,11 +392,51 @@ export default {
     "install.doctor.pristine": "усі керовані файли ({count}) збігаються з lock-файлом",
     "install.doctor.submodule.ok":
       "{path}: ініціалізовано, HEAD збігається із зафіксованим комітом",
-    "install.doctor.submodule.absent": "{path}: не ініціалізовано; виконайте `node {bootstrap}`",
+    "install.doctor.submodule.absent":
+      "{path}: не ініціалізовано; виконайте `git submodule update --init -- {path}` (або `node {bootstrap}`)",
     "install.doctor.submodule.moved":
       "{path}: HEAD {head} не збігається із зафіксованим комітом {commit}; виконайте `git -C {path} checkout {commit}` або перевстановіть через `ai-agent install --from {path}`",
+    "install.doctor.submodule.dirty":
+      "{path}: відстежувані файли субмодуля мають незафіксовані зміни, а лаунчер завантажує цей код під час кожного запуску OpenCode; перегляньте їх через `git -C {path} status` і скасуйте через `git -C {path} checkout -- .`",
 
-    "install.err.lockSubmodule": "субмодуль має бути відносним шляхом усередині проєкту",
+    "install.err.lockSubmodule":
+      "субмодуль має бути відносним шляхом усередині проєкту з літер, цифр, '.', '_' і '-', розділених '/'",
+    "install.err.submodulePath":
+      "шлях субмодуля {path} не дозволено: у назвах тек використовуйте лише літери, цифри, '.', '_' і '-', розділені '/', без '.' і '..'; нічого не записано",
+    "install.err.submoduleNotRegistered":
+      "джерело не є зареєстрованим субмодулем Git цього проєкту; додайте його через `git submodule add <url> <шлях>` і запустіть інсталятор із цієї теки",
+    "install.err.twoIntegrations":
+      "зареєстрований субмодуль {path} не поєднується з режимом {mode}: це були б дві інтеграції менеджера; скористайтеся режимом submodule (типовим для субмодуля) або приберіть копію рушія",
+    "install.err.submoduleSwitch":
+      "проєкт працює в режимі submodule; --git-mode {requested} його не змінить (виконайте `ai-agent uninstall --managed`, потім встановіть заново)",
+    "install.err.submoduleNoRemote":
+      "субмодулю {path} потрібен віддалений https- або ssh-адрес `origin`; перевірте `git -C {path} remote -v`",
+    "install.err.submoduleDirty":
+      "у субмодулі {path} є незафіксовані зміни; закомітьте або скасуйте їх (`git -C {path} status`) і перейдіть на стабільний тег",
+    "install.err.submoduleTag":
+      "субмодуль {path} не стоїть на теґу релізу {tag}; перейдіть на нього: `git -C {path} checkout --detach {tag}`",
+    "install.err.submoduleNoTests":
+      "--with-tests не потрібен у режимі submodule: тести менеджера запускаються всередині субмодуля",
+    "install.err.migrateModified":
+      "копії рушія відрізняються від lock-файлу, нічого не змінено: {list}; відновіть їх через `ai-agent install --from <клон> --force` або відмовтеся від своїх правок перед міграцією",
+    "install.line.submoduleMode":
+      "режим git: submodule; рушій лишається в субмодулі, його підключає лаунчер {launcher}; копія рушія не створюється",
+    "install.line.migration":
+      "міграція в режим submodule (із {from}): файлів рушія, що покидають проєкт: {count}",
+    "install.line.unstaged":
+      "вилучено з індексу Git файлів: {count} (git rm --cached); нічого не закомічено",
+    "install.line.willUnstage":
+      "із них {count} відстежує Git; --yes також вилучить їх з індексу (нічого не комітиться)",
+    "install.line.migrateConfirm":
+      "міграція — це пробний запуск, доки її не підтверджено: запустіть ще раз із --yes",
+    "install.rollback.restaged": "повернуто в індекс Git файлів: {count}",
+    "install.doctor.mode.submodule":
+      "submodule: рушій працює із субмодуля через лаунчер; копії в цьому проєкті немає",
+    "install.doctor.missing.submodule": "виконайте `node {path}`",
+    "install.doctor.twoIntegrations":
+      "{path} існує поруч із субмодулем {submodule}: дві інтеграції менеджера; приберіть копію (`ai-agent install --rollback` скасовує міграцію)",
+    "install.managed.plan.launcher": "видалити: {path} (лаунчер плагіна)",
+    "install.managed.done.launcher": "видалено: {path} (лаунчер плагіна)",
     "install.err.linkEscape":
       "відмова чіпати {path}: посилання в шляху до його каталогу веде за межі проєкту",
     "install.line.submodule": "субмодуль: {path} (записано в lock-файл)",

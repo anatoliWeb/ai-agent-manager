@@ -83,7 +83,7 @@ export async function runCommand(ctx, parsed, deps) {
 
   if (!supervised) {
     if (flags["prompt-file"]) return failure(t, "run.err.promptFileNeedsSupervised");
-    const gate = checkVersionGate(ctx, { live: false, deps });
+    const gate = checkVersionGate(ctx, { live: true, deps });
     if (!gate.ok) return gateFailure(t, gate);
     const applied = await applyConfiguration(ctx, { escalate, writeRoot: false });
     if (!applied.ok) {

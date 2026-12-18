@@ -27,7 +27,7 @@ export default {
     "git.status.class.source": "manager source ({count}, a submodule pointer):",
     "git.status.class.owned": "project-owned ({count}, tracked):",
     "git.status.class.restorable": "restorable engine ({count}, ignored in pinned mode):",
-    "git.status.class.generated": "generated ({count}, ignored in pinned mode):",
+    "git.status.class.generated": "generated ({count}, ignored):",
     "git.status.class.local": "local ({count}, ignored):",
 
     "git.untrack.title":
@@ -38,6 +38,8 @@ export default {
       "stays tracked: the lock, the bootstrap and project-owned files (agents, config, profiles)",
     "git.untrack.refused": "refused: {reason}",
     "git.untrack.nothing": "nothing to untrack: this project is already in pinned mode",
+    "git.untrack.submoduleMode":
+      "nothing to untrack: this project uses the submodule mode and keeps no copy of the engine",
     "git.untrack.dryRun": "dry run: nothing changed; run again with --yes",
     "git.untrack.verifyFailed":
       "refused: the pinned source could not be verified (pass --from <clone at the pinned commit>):",
@@ -77,7 +79,7 @@ export default {
     "git.status.class.source": "джерело менеджера ({count}, вказівник субмодуля):",
     "git.status.class.owned": "власні файли проєкту ({count}, відстежуються):",
     "git.status.class.restorable": "відновлюваний рушій ({count}, у режимі pinned ігнорується):",
-    "git.status.class.generated": "згенеровані ({count}, у режимі pinned ігноруються):",
+    "git.status.class.generated": "згенеровані ({count}, ігноруються):",
     "git.status.class.local": "локальні ({count}, ігноруються):",
 
     "git.untrack.title":
@@ -88,6 +90,8 @@ export default {
       "лишаються відстежуваними: lock-файл, bootstrap і власні файли проєкту (агенти, конфігурація, профілі)",
     "git.untrack.refused": "відмова: {reason}",
     "git.untrack.nothing": "нічого вилучати з індексу: проєкт уже в режимі pinned",
+    "git.untrack.submoduleMode":
+      "нічого вилучати з індексу: проєкт працює в режимі submodule й не тримає копії рушія",
     "git.untrack.dryRun": "пробний запуск: нічого не змінено; запустіть ще раз із --yes",
     "git.untrack.verifyFailed":
       "відмова: зафіксоване джерело не вдалося перевірити (передайте --from <клон на зафіксованому коміті>):",

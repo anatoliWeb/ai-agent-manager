@@ -11,9 +11,16 @@ import {
   loadContext,
   providerAccess,
   safeToken,
+  scrubMessage,
   splitModel,
   withDefaults,
 } from "./common.mjs";
+import {
+  MAX_INLINE_BYTES,
+  listAdvisorModels,
+  minimalConfig,
+  prepareEnvironment,
+} from "./environment.mjs";
 import { callModel, createOpenCodeRunner } from "./model.mjs";
 import { buildPayload, buildPrompt } from "./payload.mjs";
 import { createProposal, listStoredProposals, readProposal } from "./proposals.mjs";
@@ -47,16 +54,72 @@ export async function advisorStatus(ctx, _deps) {
   };
 }
 
+async function advisorSide(ctx, settings, d, signal) {
+  if (d.listAdvisorModels && d.runModel) {
+    return {
+      ok: true,
+      listing: await d.listAdvisorModels(ctx, { settings }),
+      runModel: d.runModel,
+      report: null,
+    };
+  }
+  const launcher = d.resolveLauncher(settings, ctx.env);
+  const base = { launcher, spawnFn: d.spawnFn, tmpRoot: d.tmpRoot, signal };
+  const prepared = await prepareEnvironment(ctx, {
+    ...base,
+    extraConfig: d.runnerOptions?.extraConfig,
+    includeProjectProviders: settings.advisor?.projectProviders === true,
+  });
+  if (!prepared.ok) {
+    return fail(
+      "environment-unavailable",
+      "the OpenCode configuration could not be read, so the advisor was not started",
+      { reason: prepared.reason },
+    );
+  }
+  const size = Buffer.byteLength(
+    JSON.stringify(
+      minimalConfig(prepared.extraConfig, { agent: "ai-advisor-00000000", mcp: prepared.mcp }),
+    ),
+  );
+  if (size > MAX_INLINE_BYTES) {
+    return fail("config-too-large", "the advisor configuration is too large to pass to OpenCode", {
+      size,
+      limit: MAX_INLINE_BYTES,
+    });
+  }
+  const listing = d.listAdvisorModels
+    ? await d.listAdvisorModels(ctx, { settings })
+    : await listAdvisorModels(ctx, {
+        ...base,
+        extraConfig: prepared.extraConfig,
+        mcp: prepared.mcp,
+      });
+  const runModel =
+    d.runModel ??
+    createOpenCodeRunner(ctx, {
+      ...d.runnerOptions,
+      launcher,
+      spawnFn: d.spawnFn,
+      tmpRoot: d.tmpRoot,
+      extraConfig: prepared.extraConfig,
+      mcp: prepared.mcp,
+    });
+  return { ok: true, listing, runModel, report: prepared.report };
+}
+
 export async function allowedAdvisorModels(ctx, deps) {
   const opened = gate(ctx);
   if (!opened.ok) return opened;
   const loaded = loadContext(ctx);
   if (!loaded.ok) return loaded;
   const { registry, settings, profile } = loaded;
-  const listing = await listKnownModels(ctx, settings, withDefaults(deps));
+  const side = await advisorSide(ctx, settings, withDefaults(deps));
+  if (!side.ok) return side;
+  const { listing } = side;
   if (!listing.known) {
     return fail("models-unavailable", "OpenCode did not list its models", {
-      reason: listing.reason,
+      reason: scrubMessage(listing.reason),
     });
   }
   const models = [];
@@ -68,15 +131,19 @@ export async function allowedAdvisorModels(ctx, deps) {
   return { ok: true, profile: settings.profile, selected: settings.advisor?.model || null, models };
 }
 
-function chooseModel(requested, { registry, settings, profile }, listing) {
+function requestedModel(requested, settings) {
   const model = String(requested ?? settings.advisor?.model ?? "").trim();
   if (!model) return fail("model-required", "no advisor model is chosen");
   if (!MODEL_PATTERN.test(model))
     return fail("model-invalid", "the model id is invalid", { model });
+  return { ok: true, model };
+}
+
+function chooseModel(model, { registry, settings, profile }, listing) {
   if (!listing.known) {
     return fail("model-unavailable", "the selected model is not available", {
       model,
-      reason: listing.reason,
+      reason: scrubMessage(listing.reason),
     });
   }
   if (!listing.known.has(model)) {
@@ -133,9 +200,13 @@ export async function runAdvisor(
   const loaded = loadContext(ctx);
   if (!loaded.ok) return loaded;
   const d = withDefaults(deps);
-  const listing = await listKnownModels(ctx, loaded.settings, d);
-  const chosen = chooseModel(model, loaded, listing);
+  const wanted = requestedModel(model, loaded.settings);
+  if (!wanted.ok) return wanted;
+  const side = await advisorSide(ctx, loaded.settings, d, signal ?? d.signal);
+  if (!side.ok) return side;
+  const chosen = chooseModel(wanted.model, loaded, side.listing);
   if (!chosen.ok) return chosen;
+  const listing = await listKnownModels(ctx, loaded.settings, d);
   const inputs = await collect(ctx, { since, until, minSample }, d, listing.known);
   if (!inputs.ok) return inputs;
   const payload = buildPayload(ctx, {
@@ -144,17 +215,11 @@ export async function runAdvisor(
     known: listing.known,
   });
   const { prompt } = buildPrompt(action, payload);
-  const runModel =
-    d.runModel ??
-    createOpenCodeRunner(ctx, {
-      launcher: d.resolveLauncher(loaded.settings, ctx.env),
-      ...d.runnerOptions,
-    });
   const called = await callModel(ctx, {
     model: chosen.model,
     prompt,
     signal: signal ?? d.signal,
-    runModel,
+    runModel: side.runModel,
   });
   if (!called.ok) return called;
   const meta = {
@@ -163,6 +228,8 @@ export async function runAdvisor(
     usage: called.usage,
     tokens: called.tokens,
     durationMs: called.durationMs,
+    ...(called.session ? { session: called.session } : {}),
+    ...(side.report ? { environment: side.report } : {}),
   };
   const parsed = parseAnswer(called.text);
   if (!parsed.ok) return { ...parsed, ...meta };

@@ -52,6 +52,9 @@ function untrackCommand(ctx, t, { yes, from }) {
     keptTracked: plan.keptTracked,
     problems: plan.problems.map((problem) => problem.message),
   };
+  if (plan.mode === "submodule") {
+    return { code: 0, data: { ...data, ok: true }, lines: [t("git.untrack.submoduleMode")] };
+  }
   if (plan.problems.length > 0) {
     const reasons = plan.problems.map((problem) =>
       t("git.untrack.refused", { reason: problem.localize(t) }),

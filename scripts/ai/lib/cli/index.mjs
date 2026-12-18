@@ -169,11 +169,11 @@ const COMMANDS = {
   },
   install: {
     usage:
-      "install [--force] | install --from <clone> [--version <x.y.z>] [--with-tests] [--dry-run] [--force] [--no-setup] [--git-mode vendored|pinned] | install --rollback [--backup <stamp>]",
+      "install [--force] | install --from <clone> [--version <x.y.z>] [--with-tests] [--dry-run] [--force] [--no-setup] [--git-mode vendored|pinned|submodule] [--yes] | install --rollback [--backup <stamp>]",
     summary: "common.cmd.install",
     spec: {
       values: ["from", "version", "backup", "git-mode"],
-      booleans: ["force", "with-tests", "dry-run", "no-setup", "rollback"],
+      booleans: ["force", "with-tests", "dry-run", "no-setup", "rollback", "yes"],
     },
     handler: (ctx, parsed, deps) => {
       const { flags } = parsed;
@@ -198,6 +198,7 @@ const COMMANDS = {
           dryRun: Boolean(flags["dry-run"]),
           noSetup: Boolean(flags["no-setup"]),
           gitMode: flags["git-mode"],
+          yes: Boolean(flags.yes),
           force,
         },
         deps,

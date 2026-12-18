@@ -6,8 +6,22 @@ export const MODEL_CLASSES = ["model_unavailable", "context_overflow"];
 const QUOTA =
   /quota|insufficient[_ ]|billing|credit balance|out of credits|usage limit|limit reached|exceeded your current|plan limit|monthly limit|subscription.*(limit|exhaust)|usage cap/i;
 const RATE = /rate[ _-]?limit|too many requests|requests per|tokens per (min|minute)|slow down/i;
-const AUTH =
-  /unauthori[sz]ed|invalid[_ ]?(api[_ ]?key|token|credentials)|api[_ ]?key.*(expired|invalid|revoked)|authentication|not logged in|token (has )?expired|re-?authenticat|login required|forbidden/i;
+const AUTH_PHRASES = [
+  "unauthori[sz]ed",
+  "invalid[_ -]?(api[_ -]?key|token|credentials)",
+  "(expired|missing|revoked)[_ -]?(api[_ -]?key|token)",
+  "api[_ -]?key[^.\\n]{0,40}(expired|invalid|revoked|missing)",
+  "token refresh failed",
+  "refresh token[^.\\n]{0,40}(invalid|expired|not found|revoked)",
+  "invalid_grant",
+  "(?<!(network|proxy)\\s)authentication (failed|error|required)",
+  "not logged in",
+  "login required",
+  "token (has )?expired",
+  "re-?authenticat",
+];
+const AUTH = new RegExp(AUTH_PHRASES.join("|"), "i");
+const AUTH_TEXT_STATUSES = new Set([undefined, 401, 403]);
 const MODEL_GONE =
   /model.{0,60}(not found|does not exist|not supported|deprecated|unavailable|not available|no longer|not allowed|retired)|(not found|does not exist|no access|do not have access).{0,60}model|unknown model|invalid model/i;
 const CONTEXT =
@@ -100,7 +114,7 @@ export function classifyError(input) {
     return result("timeout", "provider");
   if (e.status === 529 || (e.status !== undefined && e.status >= 500 && e.status <= 599))
     return result("server", "provider");
-  if (AUTH.test(text)) return result("auth", "provider");
+  if (AUTH_TEXT_STATUSES.has(e.status) && AUTH.test(text)) return result("auth", "provider");
   if (NETWORK.test(text)) return result("network", "provider");
   if (OVERLOADED.test(text)) return result("server", "provider");
   if (e.status !== undefined && e.status >= 400 && e.status < 500) return result("unknown", "none");

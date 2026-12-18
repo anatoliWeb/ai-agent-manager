@@ -29,7 +29,8 @@ export default {
     "doctor.launcher.skipped": "skipped: opencode is not available",
     "doctor.version.unreadable": "version could not be read",
     "doctor.version.range": "{major}.x up to {major}.{minor}",
-    "doctor.version.outside": "{raw} is outside the tested range ({range})",
+    "doctor.version.outside":
+      "{raw} is outside the tested range ({range}); the manager has no adapter for this generation",
     "doctor.version.newer": "{raw} is newer than the tested range ({range})",
     "doctor.version.ok": "{raw} (tested {range})",
     "doctor.providers.none": "none found (opencode providers login <id>)",
@@ -86,7 +87,8 @@ export default {
     "doctor.launcher.skipped": "пропущено: opencode недоступний",
     "doctor.version.unreadable": "версію не вдалося прочитати",
     "doctor.version.range": "{major}.x до {major}.{minor}",
-    "doctor.version.outside": "{raw} поза перевіреним діапазоном ({range})",
+    "doctor.version.outside":
+      "{raw} поза перевіреним діапазоном ({range}); для цього покоління менеджер не має адаптера",
     "doctor.version.newer": "{raw} новіша за перевірений діапазон ({range})",
     "doctor.version.ok": "{raw} (перевірено {range})",
     "doctor.providers.none": "не знайдено (opencode providers login <id>)",

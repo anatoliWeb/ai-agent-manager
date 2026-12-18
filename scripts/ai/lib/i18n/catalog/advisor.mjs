@@ -84,6 +84,28 @@ export default {
     "advisor.expected.analytics":
       "expected (from past statistics, not a guarantee): success {success}, tokens saved {tokens}, time saved {time}, retries {retries}; confidence {confidence}, sample {current}/{candidate}",
     "advisor.usage.recorded": "usage recorded in statistics (tokens: {tokens}; time: {time})",
+    "advisor.environment.skipped":
+      "Project provider {name} was not passed to the advisor: {reason} ({field}).",
+    "advisor.environment.reason.literal-credential":
+      "it holds a literal credential; use {env:NAME} or {file:PATH} instead",
+    "advisor.environment.reason.unreadable-file": "the file cannot be read",
+    "advisor.environment.reason.too-deep": "the entry is nested too deeply",
+    "advisor.environment.reason.unsafe-reference":
+      "it refers to an environment variable of generic secrets or to a file outside the project",
+    "advisor.environment.reason.forbidden-field": "it sets a package or an api field",
+    "advisor.environment.reason.unsafe-url":
+      "its address is not https (plain http is allowed only for a local address)",
+    "advisor.environment.reason.overrides-known-provider":
+      "it changes the address of a provider that OpenCode already knows",
+    "advisor.session.notDeleted":
+      "The OpenCode session {id} of this run could not be deleted ({reason}). Delete it with: opencode session delete {id}",
+    "advisor.code.advisor-unsafe":
+      "The advisor was stopped because it could not be confirmed that it runs without tools ({error}). Nothing was changed.",
+    "advisor.code.environment-unavailable":
+      "The OpenCode configuration could not be read ({reason}), so the advisor was not started. Retry.",
+    "advisor.code.config-too-large":
+      "The advisor configuration is {size} bytes, more than the limit of {limit}. Reduce the project providers.",
+    "advisor.environment.mcpDisabled": "MCP servers switched off for this run: {names}.",
     "advisor.usage.statsOff": "usage not recorded: statistics are off",
     "advisor.usage.notRecorded": "usage not recorded: {reason}",
     "advisor.analyze.title": "AI analysis by {model}:",
@@ -209,6 +231,28 @@ export default {
     "advisor.expected.analytics":
       "очікування (за минулою статистикою, не гарантія): успішність {success}, економія токенів {tokens}, економія часу {time}, повторні спроби {retries}; впевненість {confidence}, вибірка {current}/{candidate}",
     "advisor.usage.recorded": "використання записано в статистику (токени: {tokens}; час: {time})",
+    "advisor.environment.skipped":
+      "Провайдер проєкту {name} не передано Advisor: {reason} ({field}).",
+    "advisor.environment.reason.literal-credential":
+      "він містить явний ключ; використайте {env:NAME} або {file:PATH}",
+    "advisor.environment.reason.unreadable-file": "файл неможливо прочитати",
+    "advisor.environment.reason.too-deep": "запис занадто вкладений",
+    "advisor.environment.reason.unsafe-reference":
+      "він посилається на змінну середовища із загальними секретами або на файл поза проєктом",
+    "advisor.environment.reason.forbidden-field": "він задає поле пакета або api",
+    "advisor.environment.reason.unsafe-url":
+      "його адреса не https (звичайний http дозволено лише для локальної адреси)",
+    "advisor.environment.reason.overrides-known-provider":
+      "він змінює адресу провайдера, якого OpenCode уже знає",
+    "advisor.session.notDeleted":
+      "Сесію OpenCode {id} цього запуску не вдалося видалити ({reason}). Видаліть її командою: opencode session delete {id}",
+    "advisor.code.advisor-unsafe":
+      "Advisor зупинено, бо не вдалося підтвердити, що він працює без інструментів ({error}). Нічого не змінено.",
+    "advisor.code.environment-unavailable":
+      "Конфігурацію OpenCode прочитати не вдалося ({reason}), тому advisor не запущено. Повторіть спробу.",
+    "advisor.code.config-too-large":
+      "Конфігурація advisor має {size} байтів, більше за ліміт {limit}. Зменште кількість провайдерів проєкту.",
+    "advisor.environment.mcpDisabled": "MCP-сервери, вимкнені для цього запуску: {names}.",
     "advisor.usage.statsOff": "використання не записано: статистика вимкнена",
     "advisor.usage.notRecorded": "використання не записано: {reason}",
     "advisor.analyze.title": "AI-аналіз від {model}:",

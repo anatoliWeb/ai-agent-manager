@@ -36,6 +36,9 @@ permission:
     "del /s*": deny
     "Remove-Item *-Recurse*": deny
     "*--pre*": deny
+    "*--no-index*": deny
+    "*--ext-diff*": deny
+    "*--textconv*": deny
     "*auth.json*": deny
 ---
 

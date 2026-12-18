@@ -6,7 +6,9 @@ permission:
   edit:
     "*": allow
     ".opencode/**": ask
+    "**/.opencode/**": ask
     "scripts/ai/**": ask
+    "**/scripts/ai/**": ask
     "opencode.jsonc": ask
   webfetch: ask
   bash:
@@ -22,6 +24,9 @@ permission:
     "*--output*": deny
     "*>*": deny
     "*--pre*": deny
+    "*--no-index*": deny
+    "*--ext-diff*": deny
+    "*--textconv*": deny
     "*auth.json*": deny
 ---
 

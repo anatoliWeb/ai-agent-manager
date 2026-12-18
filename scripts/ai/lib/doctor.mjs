@@ -313,13 +313,25 @@ function managerChecks(ctx) {
       commit: lock.commit.slice(0, 7),
       bootstrap: BOOTSTRAP_PATH,
     };
+    const severity = gitMode === "submodule" ? "FAIL" : "WARN";
     if (!sub.initialised) {
-      out.push(check("WARN", "submodule", say("install.doctor.submodule.absent", params)));
+      out.push(check(severity, "submodule", say("install.doctor.submodule.absent", params)));
     } else if (!sub.matches) {
-      out.push(check("WARN", "submodule", say("install.doctor.submodule.moved", params)));
+      out.push(check(severity, "submodule", say("install.doctor.submodule.moved", params)));
+    } else if (gitMode === "submodule" && sub.dirty) {
+      out.push(check("FAIL", "submodule", say("install.doctor.submodule.dirty", params)));
     } else {
       out.push(check("OK", "submodule", say("install.doctor.submodule.ok", params)));
     }
+  }
+  if (gitMode === "submodule" && existsSync(join(ctx.root, ENGINE_PATH))) {
+    out.push(
+      check(
+        "WARN",
+        "submodule",
+        say("install.doctor.twoIntegrations", { path: ENGINE_PATH, submodule: lock.submodule }),
+      ),
+    );
   }
   if (modified.length > 0) {
     out.push(
@@ -342,7 +354,7 @@ function managerChecks(ctx) {
     );
   }
   if (modified.length === 0 && missing.length === 0) {
-    const managed = Object.values(lock.files).filter((entry) => entry.kind === "managed");
+    const managed = Object.values(lock.files).filter((entry) => entry.kind !== "seed");
     out.push(
       check("OK", "managed files", say("install.doctor.pristine", { count: managed.length })),
     );

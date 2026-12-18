@@ -18,6 +18,9 @@ permission:
     "*--output*": deny
     "*>*": deny
     "*--pre*": deny
+    "*--no-index*": deny
+    "*--ext-diff*": deny
+    "*--textconv*": deny
     "*auth.json*": deny
 ---
 
@@ -30,6 +33,7 @@ Review a change independently of the author.
 - Read the diff and the surrounding code. Look for incorrect behavior, regressions, missing tests, security problems and unclear contracts.
 - Report findings in severity order with file and line.
 - State what you did not check.
+- End the report with the verdict (approved or changes requested) and the number of fixes you ask for, so the orchestrator can record it with `task review`; a review never accepts a task by itself.
 
 ## Boundaries
 

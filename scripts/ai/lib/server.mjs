@@ -126,10 +126,16 @@ export async function startServer(
       throw new Error(`opencode serve exited early (code ${exited}): ${redact(tail, 300)}`);
     }
     try {
-      await client.request("GET", healthPath, undefined, { timeoutMs: 2500 });
+      const health = await client.request("GET", healthPath, undefined, { timeoutMs: 2500 });
       if (exited !== null) {
         await stop();
         throw new Error(`opencode serve exited (code ${exited}) while another process answered`);
+      }
+      if (health === null || typeof health !== "object") {
+        await stop();
+        throw new Error(
+          `opencode serve answered ${healthPath} with a page instead of JSON: this is not the HTTP API the adapter expects (another OpenCode generation?)`,
+        );
       }
       break;
     } catch (error) {

@@ -55,7 +55,7 @@ export function normalizeLanguage(value, env = process.env) {
 }
 
 export function languageOf(ctx) {
-  let setting = "auto";
+  let setting;
   try {
     setting = resolveSettings(ctx).settings.language;
   } catch {

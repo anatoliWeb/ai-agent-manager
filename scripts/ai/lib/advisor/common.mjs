@@ -40,7 +40,9 @@ export const own = (object, key) =>
 export const aliasEntry = (registry, alias) => own(registry.models.aliases, alias);
 
 export function scrubMessage(message, max = 200) {
-  const text = String(message ?? "").replace(/(?:[A-Za-z]:[\\/]|\/)[^\s'"]+/g, "[path]");
+  const text = String(message ?? "")
+    .replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s'"]+/gi, "[url]")
+    .replace(/(?:[A-Za-z]:[\\/]|\/)[^\s'"]+/g, "[path]");
   return cleanText(text, max);
 }
 

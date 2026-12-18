@@ -55,6 +55,7 @@ function requireRepository(root) {
 export function classify(path, { lock, rootGenerated }) {
   const clean = path.replace(/\/$/, "");
   if (clean === LOCK_PATH || clean === BOOTSTRAP_PATH) return "pinned";
+  if (lock?.files[clean]?.kind === "launcher") return "pinned";
   const module = lock?.submodule;
   if (module && (clean === module || clean.startsWith(`${module}/`))) return "source";
   if (LOCAL_PATH.test(clean)) return "local";

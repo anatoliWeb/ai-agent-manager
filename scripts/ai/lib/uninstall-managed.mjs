@@ -2,19 +2,21 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync
 import { dirname, join, resolve } from "node:path";
 import { writeFileAtomic } from "./fsutil.mjs";
 import {
-  PACKAGE_SCRIPTS,
   RUNTIME_DIRS,
   RUNTIME_FILES,
   hasGitattributesBlock,
+  isOwnScript,
   planUninstall,
   removeGitattributesBlock,
   removeGitignoreBlock,
 } from "./install.mjs";
 import {
   BOOTSTRAP_PATH,
+  LAUNCHER_PATH,
   LOCK_PATH,
   assertInsideReal,
   failure,
+  gitModeOf,
   isRealInside,
   managedHash,
   readLock,
@@ -57,25 +59,29 @@ export function planManagedRemoval(ctx, { keepRuntime = false, exportTo } = {}) 
   const files = [];
   const changed = [];
   let bootstrap = false;
+  let launcher = false;
   for (const [path, entry] of Object.entries(lock?.files ?? {})) {
-    if (entry.kind !== "managed") continue;
+    if (entry.kind !== "managed" && entry.kind !== "launcher") continue;
     const current = managedHash(ctx.root, path);
     if (current === null) continue;
     if (current !== entry.sha256) changed.push(path);
     else if (path === BOOTSTRAP_PATH) bootstrap = true;
+    else if (entry.kind === "launcher") launcher = true;
     else files.push(path);
   }
   const pkg = readPackage(ctx.root);
-  const scripts = Object.keys(PACKAGE_SCRIPTS).filter(
-    (name) => pkg?.json.scripts?.[name] === PACKAGE_SCRIPTS[name],
-  );
+  const scripts = Object.entries(pkg?.json.scripts ?? {})
+    .filter(([name, value]) => isOwnScript(name, value))
+    .map(([name]) => name);
   const entries = base.runtime ? readdirSync(ctx.paths.runtime) : [];
   return {
+    gitMode: lock ? gitModeOf(lock) : null,
     submodule: lock?.submodule ?? null,
     lock: Boolean(lock),
     files: files.sort(),
     changed: changed.sort(),
     bootstrap,
+    launcher,
     generated: [
       ...(base.overlay ? [".opencode/opencode.jsonc"] : []),
       ...(base.root ? ["opencode.jsonc"] : []),
@@ -118,6 +124,7 @@ export function applyManagedRemoval(ctx, plan) {
     ...plan.files,
     ...plan.generated,
     BOOTSTRAP_PATH,
+    LAUNCHER_PATH,
     LOCK_PATH,
     ".opencode/runtime/x",
   ]);
@@ -137,6 +144,10 @@ export function applyManagedRemoval(ctx, plan) {
     removeEmptyParents(ctx.root, path);
   }
   if (plan.bootstrap) rmSync(toFs(ctx.root, BOOTSTRAP_PATH), { force: true });
+  if (plan.launcher) {
+    rmSync(toFs(ctx.root, LAUNCHER_PATH), { force: true });
+    removeEmptyParents(ctx.root, LAUNCHER_PATH);
+  }
   const generated = plan.generated.filter((path) => removeGenerated(toFs(ctx.root, path)));
   removeScripts(ctx.root, plan.scripts);
   let blockRemoved = false;
@@ -154,6 +165,7 @@ export function applyManagedRemoval(ctx, plan) {
   return {
     files: plan.files.length,
     bootstrap: plan.bootstrap,
+    launcher: plan.launcher,
     lock: plan.lock,
     generated,
     scripts: plan.scripts,

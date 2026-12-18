@@ -16,6 +16,7 @@ export const OVERRIDABLE = {
   "web.autoPort": { kind: "bool" },
   "analytics.enabled": { kind: "bool" },
   "advisor.enabled": { kind: "bool" },
+  "advisor.projectProviders": { kind: "bool" },
   "advisor.model": {
     kind: "pattern",
     pattern: /^((?!.*\.\.)[A-Za-z0-9_.-]+\/[A-Za-z0-9_.:/-]+)?$/,
@@ -29,7 +30,7 @@ export const BUILTIN = {
   stats: { enabled: true, retentionDays: 30, maxMegabytes: 5 },
   web: { enabled: false, host: "127.0.0.1", port: 8095, autoPort: true },
   analytics: { enabled: true },
-  advisor: { enabled: false, model: "" },
+  advisor: { enabled: false, model: "", projectProviders: false },
 };
 
 const TRUE = /^(1|true|yes|on)$/i;

@@ -40,6 +40,9 @@ permission:
     "*--output*": deny
     "*>*": deny
     "*--pre*": deny
+    "*--no-index*": deny
+    "*--ext-diff*": deny
+    "*--textconv*": deny
     "*auth.json*": deny
 ---
 

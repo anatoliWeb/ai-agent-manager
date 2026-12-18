@@ -1,24 +1,80 @@
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { readJson, writeJsonAtomic } from "./fsutil.mjs";
 import { BUILTIN, OVERRIDE_KEYS, coerceOverride, getPath, lockReason } from "./overrides.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const MARKER_FILE = join(".opencode", "config", "defaults.json");
 
-export function findRoot({ env = process.env, cwd = process.cwd() } = {}) {
+const LOCK_FILE = join(".opencode", "ai-agent-manager.lock.json");
+const MANIFEST_FILE = join("scripts", "ai", "manifest.json");
+const SUBMODULE_GITDIR = /(?:^|\/)\.git\/modules\//;
+const LINKED_WORKTREE = /\/worktrees\/[^/]+\/?$/;
+
+export function isSubmoduleCheckout(dir) {
+  try {
+    const gitdir = /^gitdir:\s*(.+)$/m.exec(readFileSync(join(dir, ".git"), "utf8"));
+    const target = gitdir?.[1].trim().replaceAll("\\", "/") ?? "";
+    return SUBMODULE_GITDIR.test(target) && !LINKED_WORKTREE.test(target);
+  } catch {
+    return false;
+  }
+}
+
+function isManagerSubmodule(dir) {
+  return (
+    isSubmoduleCheckout(dir) &&
+    existsSync(join(dir, MANIFEST_FILE)) &&
+    !existsSync(join(dir, LOCK_FILE))
+  );
+}
+
+const hasInstall = (dir) => existsSync(join(dir, LOCK_FILE)) || existsSync(join(dir, MARKER_FILE));
+
+function sameDir(a, b) {
+  const real = (path) => {
+    const full = existsSync(path) ? realpathSync(path) : resolve(path);
+    return process.platform === "win32" ? full.toLowerCase() : full;
+  };
+  return real(a) === real(b);
+}
+
+function superprojectOf(dir) {
+  for (let parent = dirname(dir); ; parent = dirname(parent)) {
+    if (existsSync(join(parent, ".git"))) return parent;
+    if (dirname(parent) === parent) return null;
+  }
+}
+
+export function findRoot({
+  env = process.env,
+  cwd = process.cwd(),
+  engine = resolve(here, "..", "..", ".."),
+} = {}) {
   if (env.AI_AGENT_ROOT) return resolve(env.AI_AGENT_ROOT);
+  let inner = null;
   for (let dir = resolve(cwd); ; dir = dirname(dir)) {
-    if (existsSync(join(dir, MARKER_FILE))) return dir;
+    if (isManagerSubmodule(dir)) inner ??= dir;
+    else if (existsSync(join(dir, MARKER_FILE))) return dir;
     if (dirname(dir) === dir) break;
   }
-  return resolve(here, "..", "..", "..");
+  inner ??= isManagerSubmodule(engine) ? engine : null;
+  const host = inner && superprojectOf(inner);
+  return host && (hasInstall(host) || sameDir(inner, engine)) ? host : engine;
 }
 
 export function createContext({
-  root = findRoot(),
   env = process.env,
+  root = findRoot({ env }),
   now = () => Date.now(),
 } = {}) {
   const dot = join(root, ".opencode");
@@ -71,6 +127,7 @@ const ENV_MAP = {
   AI_ANALYTICS: ["analytics.enabled", "bool"],
   AI_ADVISOR_ENABLED: ["advisor.enabled", "bool"],
   AI_ADVISOR_MODEL: ["advisor.model", "string"],
+  AI_ADVISOR_PROJECT_PROVIDERS: ["advisor.projectProviders", "bool"],
   AI_LANG: ["language", "string"],
   AI_DISABLED_PROVIDERS: ["disabledProviders", "list"],
   AI_ROLE_OVERRIDES: ["roleOverrides", "map"],

@@ -15,9 +15,13 @@ permission:
     "git ls-files*": allow
     "git branch --list*": allow
     "git branch --show-current*": allow
+    "npm run ai-agent -- task *": allow
     "*--output*": deny
     "*>*": deny
     "*--pre*": deny
+    "*--no-index*": deny
+    "*--ext-diff*": deny
+    "*--textconv*": deny
     "*auth.json*": deny
   task:
     "*": deny
@@ -48,10 +52,19 @@ Coordinate a development cycle. Split the task into independent units, delegate 
 - Check each report against the working tree before accepting it.
 - Decide when the cycle is done; ask for an independent review before closing.
 
+## Outcomes of OpenSpec tasks
+
+A finished answer is never an acceptance. Record the result of each OpenSpec task with the project's own command (the package script `ai-agent`), and never edit the outcome files by hand.
+
+- At the start of a task: `npm run ai-agent -- task begin <id> --openspec <change>/<task>` (add `--type <kind>` when the work has a clear kind).
+- When the tests or the review of the task are known: `npm run ai-agent -- task test <id> --passed|--failed` and `npm run ai-agent -- task review <id> --approved|--changes`.
+- After you checked every acceptance criterion of the task against the working tree: `npm run ai-agent -- task accept <id>`, or `task reject <id>` / `task fail <id>` when the criteria are not met. Use `task abandon <id>` for work that was dropped.
+- If the command refuses because statistics or analytics are off, say so in the report and go on; do not work around it.
+
 ## Boundaries
 
 - Do not edit files yourself; delegate edits.
-- Do not run shell commands except read-only git and search.
+- Do not run shell commands except read-only git, search and the `task` commands of the outcomes section.
 
 ## Operating rules
 

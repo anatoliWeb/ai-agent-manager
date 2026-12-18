@@ -1,8 +1,16 @@
 import { translator } from "../i18n/index.mjs";
-import { install, LEFTOVER_KEYS, uninstall } from "../install.mjs";
+import {
+  ensureGitignoreBlock,
+  ensurePackageScripts,
+  install,
+  LEFTOVER_KEYS,
+  planUninstall,
+  uninstall,
+} from "../install.mjs";
 import { applyManagedRemoval, planManagedRemoval } from "../uninstall-managed.mjs";
 import {
   BOOTSTRAP_PATH,
+  LAUNCHER_PATH,
   LOCK_PATH,
   formatInstallFiles,
   formatRollback,
@@ -75,8 +83,9 @@ export async function installFromCommand(ctx, options, deps) {
   }
   const lines = formatInstallFiles(files, t);
   let code = files.counts.conflicts > 0 ? 1 : 0;
+  if (files.needsConfirm) code = 2;
   let setup = null;
-  if (!dryRun && !noSetup) {
+  if (!dryRun && !noSetup && !files.needsConfirm) {
     setup = await installCommand(ctx, { force: false, deps });
     lines.push(...setup.lines);
     if (setup.code === 2) code = 2;
@@ -89,6 +98,10 @@ export function rollbackCommand(ctx, { backup, force = false }) {
   const t = translator(ctx);
   try {
     const result = rollbackInstall(ctx, { backup, force });
+    if (result.lock === "lock restored") {
+      if (planUninstall(ctx).gitignoreBlock) ensureGitignoreBlock(ctx);
+      ensurePackageScripts(ctx, { refresh: true });
+    }
     return { code: 0, data: { ok: true, ...result }, lines: formatRollback(result, t) };
   } catch (error) {
     return usageFailure(error, t);
@@ -128,6 +141,7 @@ function managedLines(t, plan, mode, result) {
   if (plan.files.length > 0) lines.push(t(key("files"), { count: plan.files.length }));
   for (const path of plan.changed) lines.push(t(key("changed"), { path }));
   if (plan.bootstrap) lines.push(t(key("bootstrap"), { path: BOOTSTRAP_PATH }));
+  if (plan.launcher) lines.push(t(key("launcher"), { path: LAUNCHER_PATH }));
   if (plan.lock) lines.push(t(key("lock"), { path: LOCK_PATH }));
   for (const path of done ? result.generated : plan.generated) {
     lines.push(t(key("generated"), { path }));

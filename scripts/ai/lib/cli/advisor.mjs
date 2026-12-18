@@ -26,6 +26,8 @@ const NEEDS_ID = ["show", "preview", "apply", "reject", "rollback"];
 const EXIT_ONE = [
   "validation-failed",
   "apply-failed",
+  "advisor-unsafe",
+  "environment-unavailable",
   "model-failed",
   "timeout",
   "aborted",
@@ -63,6 +65,31 @@ function problemText(t, code) {
   const key = `advisor.problem.${code}`;
   const text = t(key);
   return text === key ? code : text;
+}
+
+function environmentLines(t, environment) {
+  if (!environment) return [];
+  const lines = [];
+  for (const item of environment.skippedProviders ?? []) {
+    const key = `advisor.environment.reason.${item.reason}`;
+    const text = t(key);
+    lines.push(
+      t("advisor.environment.skipped", {
+        name: item.name,
+        field: item.field || "-",
+        reason: text === key ? item.reason : text,
+      }),
+    );
+  }
+  if ((environment.mcpDisabled ?? []).length > 0) {
+    lines.push(t("advisor.environment.mcpDisabled", { names: environment.mcpDisabled.join(", ") }));
+  }
+  return lines;
+}
+
+function sessionLines(t, session) {
+  if (!session || session.deleted !== false) return [];
+  return [t("advisor.session.notDeleted", { id: session.id, reason: session.reason ?? "?" })];
 }
 
 function rejectedLines(t, rejected = []) {
@@ -258,13 +285,15 @@ async function runAi(ctx, t, action, flags, deps) {
   );
   if (!result.ok) {
     const out = refusal(t, result);
-    out.lines.push(...usageLine(result, t));
+    out.lines.push(...sessionLines(t, result.session), ...usageLine(result, t));
     return out;
   }
   if (action === "analyze") {
     return success(result, [
       t("advisor.analyze.title", { model: result.model }),
       ...result.text.split("\n"),
+      ...environmentLines(t, result.environment),
+      ...sessionLines(t, result.session),
       ...usageLine(result, t),
     ]);
   }
@@ -281,7 +310,12 @@ async function runAi(ctx, t, action, flags, deps) {
   } else {
     lines.push(t("advisor.recommend.none"));
   }
-  lines.push(...rejectedLines(t, result.rejected), ...usageLine(result, t));
+  lines.push(
+    ...rejectedLines(t, result.rejected),
+    ...environmentLines(t, result.environment),
+    ...sessionLines(t, result.session),
+    ...usageLine(result, t),
+  );
   return success(result, lines);
 }
 

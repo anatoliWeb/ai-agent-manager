@@ -3,7 +3,15 @@ import { join } from "node:path";
 import { applyConfiguration } from "./apply.mjs";
 import { checkVersionGate } from "./doctor.mjs";
 import { ensureDir, writeFileAtomic } from "./fsutil.mjs";
-import { BOOTSTRAP_PATH, LOCK_PATH, gitModeOf, plain, readLock } from "./install-from.mjs";
+import {
+  BOOTSTRAP_PATH,
+  LOCK_PATH,
+  failure,
+  gitModeOf,
+  isSafeSubmodulePath,
+  plain,
+  readLock,
+} from "./install-from.mjs";
 import { isManaged, removeManaged } from "./render.mjs";
 
 export const GITIGNORE_START = "# >>> ai-agent-manager (managed)";
@@ -20,10 +28,26 @@ export const GITIGNORE_ENTRIES = [
 ];
 export const PINNED_ENTRIES = ["scripts/ai/", ".opencode/plugins/ai-agent-manager.js"];
 const PREPARE_SCRIPT = "ai:prepare";
-export const PACKAGE_SCRIPTS = {
-  "ai-agent": "node scripts/ai/ai-agent.mjs",
-  [PREPARE_SCRIPT]: `node ${BOOTSTRAP_PATH}`,
+const OWN_SCRIPT = {
+  "ai-agent": /^node (?:\S+\/)?scripts\/ai\/ai-agent\.mjs(?: --root \.)?$/,
+  [PREPARE_SCRIPT]: /^node \.opencode\/ai-agent-bootstrap\.mjs$/,
 };
+export const isOwnScript = (name, value) =>
+  typeof value === "string" && (OWN_SCRIPT[name]?.test(value) ?? false);
+
+export function wantedScripts(lock) {
+  const mode = gitModeOf(lock);
+  if (mode === "submodule" && !isSafeSubmodulePath(lock.submodule)) {
+    throw failure("install.err.submodulePath", { path: String(lock.submodule) });
+  }
+  return {
+    "ai-agent":
+      mode === "submodule"
+        ? `node ${lock.submodule}/scripts/ai/ai-agent.mjs --root .`
+        : "node scripts/ai/ai-agent.mjs",
+    ...(mode === "vendored" ? {} : { [PREPARE_SCRIPT]: `node ${BOOTSTRAP_PATH}` }),
+  };
+}
 export const LEFTOVER_KEYS = {
   ".opencode/local.json": "install.leftover.local",
   ".opencode/runtime/": "install.leftover.runtime",
@@ -40,12 +64,14 @@ function currentLock(ctx) {
 
 export function gitignoreEntries(ctx) {
   const lock = currentLock(ctx);
+  const generatedRoot = isManaged(ctx.paths.rootConfig) === true ? ["/opencode.jsonc"] : [];
+  if (gitModeOf(lock) === "submodule") return [...GITIGNORE_ENTRIES, ...generatedRoot];
   if (gitModeOf(lock) !== "pinned") return GITIGNORE_ENTRIES;
   return [
     ...GITIGNORE_ENTRIES,
     ...PINNED_ENTRIES,
     ...(lock.withTests ? ["tests/ai/"] : []),
-    ...(isManaged(ctx.paths.rootConfig) === true ? ["/opencode.jsonc"] : []),
+    ...generatedRoot,
   ];
 }
 
@@ -148,12 +174,10 @@ export function removeGitattributesBlock(ctx) {
   return true;
 }
 
-export function ensurePackageScripts(ctx) {
+export function ensurePackageScripts(ctx, { refresh = false } = {}) {
   const path = join(ctx.root, "package.json");
-  const wanted = [["ai-agent", "node scripts/ai/ai-agent.mjs"]];
-  if (gitModeOf(currentLock(ctx)) === "pinned") {
-    wanted.push([PREPARE_SCRIPT, `node ${BOOTSTRAP_PATH}`]);
-  }
+  const wantedMap = wantedScripts(currentLock(ctx));
+  const wanted = Object.entries(wantedMap);
   const target = (name) => `package.json script ${name}`;
   if (!existsSync(path)) {
     return wanted.map(([name]) => ({
@@ -167,17 +191,28 @@ export function ensurePackageScripts(ctx) {
   const actions = [];
   let changed = false;
   for (const [name, command] of wanted) {
-    if (pkg.scripts?.[name] !== undefined) {
+    const current = pkg.scripts?.[name];
+    if (current !== undefined && current !== command && isOwnScript(name, current)) {
+      pkg.scripts = { ...pkg.scripts, [name]: command };
+      changed = true;
+      actions.push({ target: target(name), action: "updated", detail: "" });
+    } else if (current !== undefined) {
       actions.push({
         target: target(name),
         action: "unchanged",
         ...withDetail("install.detail.scriptDefined"),
       });
-    } else {
+    } else if (!refresh) {
       pkg.scripts = { ...pkg.scripts, [name]: command };
       changed = true;
       actions.push({ target: target(name), action: "created", detail: "" });
     }
+  }
+  for (const name of refresh ? Object.keys(OWN_SCRIPT) : []) {
+    if (name in wantedMap || !isOwnScript(name, pkg.scripts?.[name])) continue;
+    delete pkg.scripts[name];
+    changed = true;
+    actions.push({ target: target(name), action: "deleted", detail: "" });
   }
   if (changed) {
     const indent = /\n([ \t]+)"/.exec(text)?.[1] ?? "  ";
