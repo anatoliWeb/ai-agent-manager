@@ -17,14 +17,21 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runCli } from "../../scripts/ai/lib/cli/index.mjs";
+import { CATALOGS, translate } from "../../scripts/ai/lib/i18n/index.mjs";
 import {
+  formatInstallFiles,
+  formatRollback,
+  formatVersion,
   loadSource,
   sanitizeRemote,
   stripCredentials,
+  textHash,
+  validateLock,
 } from "../../scripts/ai/lib/install-from.mjs";
 
 const REAL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const LOCK = ".opencode/ai-agent-manager.lock.json";
+const BOOTSTRAP = ".opencode/ai-agent-bootstrap.mjs";
 const MANAGED_FILE = "scripts/ai/lib/cli/format.mjs";
 const SEED_FILE = ".opencode/agents/planner.md";
 const OTHER_SEED = ".opencode/agents/qa.md";
@@ -549,7 +556,11 @@ describe("hardening: remote", () => {
       ["https://u:p@ss@host/x?token=1", "https://host/x"],
       ["https://host/x.git#frag", "https://host/x.git"],
       ["http://host/x", "http://host/x"],
-      ["ssh://git@host/x.git", "ssh://host/x.git"],
+      ["ssh://git@host/x.git", "ssh://git@host/x.git"],
+      ["ssh://git:secret@host/x.git", "ssh://git@host/x.git"],
+      ["ssh://host/x.git", "ssh://host/x.git"],
+      ["https://token@host/x.git", "https://host/x.git"],
+      ["https://user:secret@host/x.git", "https://host/x.git"],
       ["git@example.com:org/repo.git", "git@example.com:org/repo.git"],
       ["C:\\work\\repo", null],
       ["/home/me/repo", null],
@@ -628,7 +639,17 @@ describe("a source repository without commits", () => {
 });
 
 describe("hardening: manifest", () => {
-  for (const path of ["../x", ".git/hooks", ".github/workflows", "package.json", "/abs", "C:/x"]) {
+  for (const path of [
+    "../x",
+    ".git/hooks",
+    ".github/workflows",
+    "package.json",
+    "/abs",
+    "C:/x",
+    ".opencode",
+    ".opencode/other.mjs",
+    ".opencode/ai-agent-bootstrap.mjs/../other.mjs",
+  ]) {
     test(`manifest path "${path}" is rejected`, async () => {
       const w = world();
       const file = join(w.source, "scripts/ai/manifest.json");
@@ -646,5 +667,252 @@ describe("hardening: manifest", () => {
     const w = world();
     const result = await w.install();
     assert.equal(result.code, 0, result.text);
+  });
+
+  test("the bootstrap is the only file allowed in the .opencode root", async () => {
+    const w = world();
+    const result = await w.install();
+    assert.equal(result.code, 0, result.text);
+    assert.equal(w.read(w.host, BOOTSTRAP), w.read(w.source, BOOTSTRAP));
+    const lock = JSON.parse(w.read(w.host, LOCK));
+    assert.equal(lock.files[BOOTSTRAP].kind, "managed");
+    assert.deepEqual(
+      Object.keys(lock.files).filter((path) => /^\.opencode\/[^/]+$/.test(path)),
+      [BOOTSTRAP],
+    );
+  });
+});
+
+describe("git mode of the lock", () => {
+  const entry = { kind: "managed", sha256: HASH };
+
+  test("validateLock accepts an optional relative submodule path only", () => {
+    const root = tmpdir();
+    const base = { lockVersion: 1, files: {} };
+    assert.ok(validateLock({ ...base, submodule: "tools/ai-agent-manager" }, root));
+    for (const bad of ["", "../x", "/abs", "a/./b", "a//b", "C:/x", "a\\b", 5, null]) {
+      assert.throws(
+        () => validateLock({ ...base, submodule: bad }, root),
+        /submodule must be a relative path/,
+        String(bad),
+      );
+    }
+  });
+
+  test("validateLock accepts vendored and pinned and nothing else", () => {
+    const root = tmpdir();
+    const pinned = {
+      lockVersion: 1,
+      gitMode: "pinned",
+      commit: "a".repeat(40),
+      remote: "https://example.invalid/m.git",
+      files: { "scripts/ai/a.mjs": entry },
+    };
+    assert.ok(validateLock({ ...pinned, gitMode: "vendored", commit: null }, root));
+    assert.ok(validateLock({ lockVersion: 1, files: {} }, root));
+    assert.ok(validateLock(pinned, root));
+    for (const bad of [
+      { ...pinned, gitMode: "latest" },
+      { ...pinned, commit: null },
+      { ...pinned, remote: null },
+      { ...pinned, remote: "/local/path" },
+    ]) {
+      assert.throws(() => validateLock(bad, root), /ai-agent-manager\.lock\.json is invalid/);
+    }
+  });
+
+  test("an install from a source without git is vendored and version prints the mode", async () => {
+    const w = world();
+    await w.install();
+    assert.equal(JSON.parse(w.read(w.host, LOCK)).gitMode, "vendored");
+    const text = await w.run(["version"]);
+    assert.match(text.text, /^git mode: vendored$/m);
+    assert.equal(JSON.parse((await w.run(["version", "--json"])).text).lock.gitMode, "vendored");
+  });
+
+  test("a v0.1.0 lock without the field counts as vendored", async () => {
+    const w = world();
+    await w.install();
+    const lock = JSON.parse(w.read(w.host, LOCK));
+    delete lock.gitMode;
+    w.write(w.host, LOCK, `${JSON.stringify(lock, null, 2)}\n`);
+    assert.match((await w.run(["version"])).text, /^git mode: vendored$/m);
+    const update = await w.install();
+    assert.equal(update.code, 0, update.text);
+    assert.equal(JSON.parse(w.read(w.host, LOCK)).gitMode, "vendored");
+  });
+
+  test("an invalid mode in the lock exits 2", async () => {
+    const w = world();
+    w.write(w.host, LOCK, JSON.stringify({ lockVersion: 1, gitMode: "latest", files: {} }));
+    const result = await w.install();
+    assert.equal(result.code, 2, result.text);
+    assert.match(result.text, /gitMode must be "vendored" or "pinned"/);
+  });
+});
+
+describe("messages", () => {
+  const result = {
+    source: {
+      name: "ai-agent-manager",
+      version: "1.2.3",
+      ref: null,
+      commit: "abcdef0123",
+      remote: null,
+    },
+    entries: [
+      { action: "created", path: "scripts/ai/a.mjs", kind: "managed" },
+      { action: "updated", path: "scripts/ai/b.mjs", kind: "managed", forced: true },
+      { action: "unchanged", path: "scripts/ai/c.mjs", kind: "managed" },
+      { action: "conflict", path: "scripts/ai/d.mjs", kind: "managed", note: "customized" },
+      { action: "kept", path: ".opencode/agents/qa.md", kind: "seed", note: "customized" },
+      {
+        action: "kept",
+        path: "scripts/ai/e.mjs",
+        kind: "managed",
+        note: "removed upstream, modified locally",
+      },
+      { action: "deleted", path: "scripts/ai/f.mjs", kind: "managed" },
+    ],
+    counts: { created: 1, updated: 1, unchanged: 1, conflicts: 1, kept: 2, deleted: 1 },
+    backup: ".opencode/runtime/backups/20260101T000000Z",
+    dryRun: true,
+    gitMode: "vendored",
+  };
+
+  test("English output keeps the v0.1.0 wording", () => {
+    assert.deepEqual(formatInstallFiles(result), [
+      "source: ai-agent-manager 1.2.3 (abcdef0)",
+      "created scripts/ai/a.mjs",
+      "updated (forced) scripts/ai/b.mjs",
+      "conflict (changed in the project): scripts/ai/d.mjs",
+      "kept (customized): .opencode/agents/qa.md",
+      "kept (removed upstream, modified locally): scripts/ai/e.mjs",
+      "deleted scripts/ai/f.mjs",
+      "unchanged: 1",
+      "install --from: created 1, updated 1, unchanged 1, conflicts 1, kept 2, deleted 1",
+      "conflicts skipped: review the files, then rerun with --force to overwrite them (a backup is made) or keep the local changes",
+      "dry run: nothing written",
+      "backup: .opencode/runtime/backups/20260101T000000Z",
+    ]);
+    assert.equal(
+      formatInstallFiles({ ...result, source: { ...result.source, commit: null } })[0],
+      "source: ai-agent-manager 1.2.3 (no git)",
+    );
+    assert.deepEqual(
+      formatRollback({
+        backup: "20260101T000000Z",
+        restored: ["a"],
+        removed: ["b"],
+        lock: "lock restored",
+        safetyBackup: ".opencode/runtime/backups/x/rollback-y",
+      }),
+      [
+        "restored a",
+        "removed b",
+        "lock restored",
+        "current content of changed files saved: .opencode/runtime/backups/x/rollback-y",
+        "install --rollback: restored 1, removed 1",
+        "backup kept: .opencode/runtime/backups/20260101T000000Z",
+      ],
+    );
+    assert.deepEqual(formatVersion({ version: "1.2.3", installed: false, lock: null }), [
+      "ai-agent-manager 1.2.3",
+      "not installed from a clone (no lock file)",
+    ]);
+  });
+
+  test("a vendored install from a source that could be pinned says how to convert", () => {
+    const pinnable = { ...result.source, remote: "https://example.invalid/m.git" };
+    const lines = formatInstallFiles({ ...result, source: pinnable });
+    assert.ok(
+      lines.includes(
+        "git mode: vendored; to stop tracking the engine files run `ai-agent git untrack`",
+      ),
+    );
+    assert.equal(lines.length, formatInstallFiles(result).length + 1);
+  });
+
+  test("hashes ignore CRLF in text files and keep binary files byte for byte", () => {
+    const lf = Buffer.from("one\ntwo\n");
+    const crlf = Buffer.from("one\r\ntwo\r\n");
+    assert.equal(textHash(crlf), textHash(lf));
+    assert.notEqual(textHash(Buffer.from("one\ntwo\r")), textHash(lf));
+    const binaryLf = Buffer.from([0, 1, 10, 2]);
+    const binaryCrlf = Buffer.from([0, 1, 13, 10, 2]);
+    assert.notEqual(textHash(binaryCrlf), textHash(binaryLf));
+    assert.equal(textHash(Buffer.from("é\r\n")), textHash(Buffer.from("é\n")));
+  });
+
+  test("Ukrainian output translates every line and keeps paths", () => {
+    const t = (key, params) => translate("uk", key, params);
+    const lines = formatInstallFiles(result, t);
+    assert.equal(lines.length, 12);
+    assert.equal(lines[0], "джерело: ai-agent-manager 1.2.3 (abcdef0)");
+    assert.equal(lines[2], "оновлено (примусово) scripts/ai/b.mjs");
+    assert.match(lines[8], /^install --from: створено 1, оновлено 1, без змін 1/);
+    for (const line of lines) assert.match(line, /[а-яіїєґ]|^\w+ [\w./-]+$/i);
+  });
+
+  test("every message key used by the install code exists in both languages", () => {
+    const files = [
+      "scripts/ai/lib/install-from.mjs",
+      "scripts/ai/lib/install.mjs",
+      "scripts/ai/lib/cli/lifecycle.mjs",
+      "scripts/ai/lib/cli/git.mjs",
+      "scripts/ai/lib/git-integration.mjs",
+      "scripts/ai/lib/doctor.mjs",
+      "scripts/ai/lib/uninstall-managed.mjs",
+    ];
+    const used = new Set();
+    for (const file of files) {
+      const text = readFileSync(join(REAL_ROOT, file), "utf8");
+      for (const match of text.matchAll(/["'`]((?:install|git)\.[A-Za-z][\w.]*[\w])["'`]/g)) {
+        used.add(match[1]);
+      }
+    }
+    for (const action of ["created", "updated", "deleted", "unchanged", "skipped"]) {
+      used.add(`install.action.${action}`);
+    }
+    for (const state of ["tracked", "modified", "untracked", "ignored"]) {
+      used.add(`git.state.${state}`);
+    }
+    for (const name of ["pinned", "source", "owned", "restorable", "generated", "local"]) {
+      used.add(`git.status.class.${name}`);
+    }
+    for (const mode of ["plan", "done"]) {
+      for (const name of [
+        "export",
+        "files",
+        "changed",
+        "bootstrap",
+        "lock",
+        "generated",
+        "foreign",
+        "script",
+        "block",
+        "attributes",
+        "localJson",
+        "runtime",
+        "runtimeKept",
+        "unknown",
+      ]) {
+        used.add(`install.managed.${mode}.${name}`);
+      }
+    }
+    for (const name of ["ok", "absent", "moved"]) used.add(`install.doctor.submodule.${name}`);
+    for (const mode of ["vendored", "pinned"]) {
+      used.add(`install.doctor.mode.${mode}`);
+      used.add(`install.doctor.missing.${mode}`);
+    }
+    assert.ok(used.size > 80);
+    for (const key of used) {
+      assert.ok(
+        typeof CATALOGS.install.en[key] === "string" || typeof CATALOGS.git.en[key] === "string",
+        key,
+      );
+      const area = key.startsWith("git.") ? CATALOGS.git : CATALOGS.install;
+      assert.ok(typeof area.uk[key] === "string", `uk ${key}`);
+    }
   });
 });

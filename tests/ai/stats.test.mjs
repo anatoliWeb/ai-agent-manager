@@ -1,5 +1,6 @@
 import { after, describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { runCli } from "../../scripts/ai/lib/cli/index.mjs";
@@ -11,6 +12,7 @@ import {
   readStats,
   recordUsage,
   sanitizeRecord,
+  statsView,
 } from "../../scripts/ai/lib/stats.mjs";
 import { makeRepo, NOW } from "./helpers.mjs";
 
@@ -96,9 +98,17 @@ describe("sanitizeRecord", () => {
 });
 
 describe("recordUsage", () => {
-  test("disabled creates no file and no directory", async () => {
+  test("is on by default", async () => {
     const repo = setup();
     const ctx = repo.ctx();
+    const result = await recordUsage(ctx, { kind: "message", model: "m" });
+    assert.deepEqual(result, { recorded: true });
+    assert.equal(lines(ctx).length, 1);
+  });
+
+  test("AI_STATS=0 creates no file and no directory", async () => {
+    const repo = setup();
+    const ctx = repo.ctx({ AI_STATS: "0" });
     const result = await recordUsage(ctx, { kind: "message", model: "m" });
     assert.deepEqual(result, { recorded: false, reason: "disabled" });
     assert.equal(existsSync(ctx.paths.stats), false);
@@ -107,7 +117,7 @@ describe("recordUsage", () => {
 
   test("enabled writes one line with allowed keys only", async () => {
     const repo = setup();
-    const ctx = repo.ctx({ AI_STATS: "1" });
+    const ctx = repo.ctx();
     const result = await recordUsage(ctx, {
       kind: "message",
       model: "m",
@@ -125,7 +135,7 @@ describe("recordUsage", () => {
 
   test("invalid kind records nothing", async () => {
     const repo = setup();
-    const ctx = repo.ctx({ AI_STATS: "1" });
+    const ctx = repo.ctx();
     const result = await recordUsage(ctx, { kind: "other" });
     assert.equal(result.recorded, false);
     assert.equal(existsSync(ctx.paths.stats), false);
@@ -133,7 +143,7 @@ describe("recordUsage", () => {
 
   test("25 parallel appends give 25 valid lines", async () => {
     const repo = setup();
-    const ctx = repo.ctx({ AI_STATS: "1" });
+    const ctx = repo.ctx();
     await Promise.all(
       Array.from({ length: 25 }, (_, i) =>
         recordUsage(ctx, { kind: "message", session: `s${i}`, tokens: { input: i } }),
@@ -146,7 +156,7 @@ describe("recordUsage", () => {
 
   test("appends racing with enforceLimits lose nothing newer than the cutoff", async () => {
     const repo = setup();
-    const ctx = repo.ctx({ AI_STATS: "1", AI_STATS_RETENTION_DAYS: "7" });
+    const ctx = repo.ctx({ AI_STATS_RETENTION_DAYS: "7" });
     seed(
       ctx,
       Array.from({ length: 40 }, (_, i) => ({
@@ -169,22 +179,62 @@ describe("recordUsage", () => {
 });
 
 describe("settings safety", () => {
-  test("enabled in local.json without the ENV records nothing", async () => {
-    const repo = setup();
+  const writeLocal = (repo, value) => {
     mkdirSync(`${repo.root}/.opencode`, { recursive: true });
-    writeFileSync(
-      `${repo.root}/.opencode/local.json`,
-      JSON.stringify({ stats: { enabled: true } }),
-    );
+    writeFileSync(`${repo.root}/.opencode/local.json`, JSON.stringify(value));
+  };
+  const writeDefaults = (repo, enabled) => {
+    const file = `${repo.root}/.opencode/config/defaults.json`;
+    const defaults = JSON.parse(readFileSync(file, "utf8"));
+    defaults.stats = { ...defaults.stats, enabled };
+    writeFileSync(file, JSON.stringify(defaults));
+  };
+
+  test("local.json stats.enabled=false stops new records", async () => {
+    const repo = setup();
+    writeLocal(repo, { stats: { enabled: false } });
     const ctx = repo.ctx();
     const result = await recordUsage(ctx, { kind: "message", model: "m" });
     assert.deepEqual(result, { recorded: false, reason: "disabled" });
     assert.equal(existsSync(ctx.paths.stats), false);
   });
 
+  test("stats.enabled in defaults.json is ignored in both directions", async () => {
+    const repo = setup();
+    writeDefaults(repo, false);
+    assert.equal((await recordUsage(repo.ctx(), { kind: "message", model: "a" })).recorded, true);
+    writeLocal(repo, { stats: { enabled: false } });
+    writeDefaults(repo, true);
+    assert.equal((await recordUsage(repo.ctx(), { kind: "message", model: "b" })).recorded, false);
+  });
+
+  test("the user override stops new records and keeps the old ones", async () => {
+    const repo = setup();
+    const on = repo.ctx();
+    await recordUsage(on, { kind: "message", model: "before" });
+    writeLocal(repo, { overrides: { stats: { enabled: false } } });
+    const off = repo.ctx();
+    assert.deepEqual(await recordUsage(off, { kind: "message", model: "after" }), {
+      recorded: false,
+      reason: "disabled",
+    });
+    assert.deepEqual(
+      readStats(off).map((record) => record.model),
+      ["before"],
+    );
+  });
+
+  test("AI_STATS=0 wins over an override that enables statistics", async () => {
+    const repo = setup();
+    writeLocal(repo, { overrides: { stats: { enabled: true } } });
+    const ctx = repo.ctx({ AI_STATS: "0" });
+    assert.equal((await recordUsage(ctx, { kind: "message" })).recorded, false);
+    assert.equal(statsView(ctx).lockedBy, "env AI_STATS=0");
+  });
+
   test("invalid size and retention values keep the data", async () => {
     const repo = setup();
-    const env = { AI_STATS: "1", AI_STATS_MAX_MB: "abc", AI_STATS_RETENTION_DAYS: "0" };
+    const env = { AI_STATS_MAX_MB: "abc", AI_STATS_RETENTION_DAYS: "0" };
     const ctx = repo.ctx(env);
     seed(ctx, [
       { kind: "message", at: NOW - DAY, model: "a" },
@@ -194,17 +244,35 @@ describe("settings safety", () => {
     assert.equal(result.removed, 0);
     assert.equal((await recordUsage(ctx, { kind: "message", model: "c" })).recorded, true);
     assert.equal(lines(ctx).length, 3);
-    const nan = repo.ctx({ AI_STATS: "1", AI_STATS_RETENTION_DAYS: "abc" });
+    const nan = repo.ctx({ AI_STATS_RETENTION_DAYS: "abc" });
     assert.equal((await enforceLimits(nan)).kept, 3);
+  });
+
+  test("invalid limits fall back to 30 days and 5 MB with default-on", async () => {
+    const repo = setup();
+    const ctx = repo.ctx({ AI_STATS_MAX_MB: "1000", AI_STATS_RETENTION_DAYS: "99999" });
+    seed(ctx, [
+      { kind: "message", at: NOW - 29 * DAY, model: "recent" },
+      { kind: "message", at: NOW - 31 * DAY, model: "old" },
+    ]);
+    const result = await enforceLimits(ctx);
+    assert.equal(result.removed, 1);
+    assert.deepEqual(
+      lines(ctx).map((record) => record.model),
+      ["recent"],
+    );
+    const view = statsView(ctx);
+    assert.equal(view.retentionDays, 30);
+    assert.equal(view.maxMegabytes, 5);
   });
 });
 
 describe("limits", () => {
   test("retention by age removes old records and keeps new ones", async () => {
     const repo = setup();
-    const old = repo.ctx({ AI_STATS: "1", AI_STATS_RETENTION_DAYS: "7" }, NOW - 40 * DAY);
+    const old = repo.ctx({ AI_STATS_RETENTION_DAYS: "7" }, NOW - 40 * DAY);
     await recordUsage(old, { kind: "message", model: "old" });
-    const recent = repo.ctx({ AI_STATS: "1", AI_STATS_RETENTION_DAYS: "7" }, NOW);
+    const recent = repo.ctx({ AI_STATS_RETENTION_DAYS: "7" }, NOW);
     await recordUsage(recent, { kind: "message", model: "new" });
     assert.deepEqual(
       lines(recent).map((r) => r.model),
@@ -214,7 +282,7 @@ describe("limits", () => {
 
   test("enforceLimits reports counts and drops unparsable lines", async () => {
     const repo = setup();
-    const ctx = repo.ctx({ AI_STATS: "1" });
+    const ctx = repo.ctx();
     seed(ctx, [
       { kind: "message", at: NOW - 90 * DAY, model: "old" },
       { kind: "message", at: NOW - DAY, model: "keep" },
@@ -228,7 +296,7 @@ describe("limits", () => {
 
   test("size limit trims to 80 percent and keeps the newest", async () => {
     const repo = setup();
-    const ctx = repo.ctx({ AI_STATS: "1", AI_STATS_MAX_MB: "0.1" }, NOW);
+    const ctx = repo.ctx({ AI_STATS_MAX_MB: "0.1" }, NOW);
     const limit = 0.1 * 1024 * 1024;
     const total = 700;
     for (let i = 0; i < total; i += 1) {
@@ -245,7 +313,7 @@ describe("limits", () => {
 
   test("a trimmed file ends at 80 percent of the limit", async () => {
     const repo = setup();
-    const ctx = repo.ctx({ AI_STATS: "1", AI_STATS_MAX_MB: "0.1" }, NOW);
+    const ctx = repo.ctx({ AI_STATS_MAX_MB: "0.1" }, NOW);
     const records = Array.from({ length: 1000 }, (_, i) => ({
       kind: "message",
       at: NOW - 1000 + i,
@@ -403,7 +471,7 @@ describe("stats command", () => {
     const run = (args) =>
       runCli(["--root", repo.root, "stats", ...args], {
         io,
-        env: { ...process.env, AI_STATS: "", AI_STATS_RETENTION_DAYS: "", ...env },
+        env: { ...process.env, AI_STATS: "", AI_STATS_RETENTION_DAYS: "", AI_LANG: "en", ...env },
         deps: { io },
       });
     return { run, out };
@@ -428,18 +496,50 @@ describe("stats command", () => {
     return ctx;
   }
 
-  test("disabled without data prints the hint", async () => {
+  test("on by default and empty prints no collection hint", async () => {
     const repo = setup();
     const { run, out } = cli(repo);
     assert.equal(await run([]), 0);
-    assert.match(out[0], /^statistics: disabled \(retention 30 days, limit 5 MB, 0 records/);
-    assert.ok(out.includes("set AI_STATS=1 to start collecting (nothing is collected now)"));
+    assert.match(out[0], /^statistics: enabled \(retention 30 days, limit 5 MB, 0 records/);
+    assert.deepEqual(out.slice(1), ["no records in the selected period"]);
+  });
+
+  test("AI_STATS=0 says why, keeps the old records and shows them", async () => {
+    const repo = setup();
+    seeded(repo);
+    const { run, out } = cli(repo, { AI_STATS: "0" });
+    assert.equal(await run([]), 0);
+    assert.match(out[0], /^statistics: disabled \(retention 30 days, limit 5 MB, 4 records/);
+    assert.match(
+      out[1],
+      /^new records are not collected \(env AI_STATS=0\); earlier records are kept/,
+    );
+    assert.ok(out.some((line) => line.startsWith("alpha")));
+  });
+
+  test("the user override reports its reason", async () => {
+    const repo = setup();
+    mkdirSync(`${repo.root}/.opencode`, { recursive: true });
+    writeFileSync(
+      `${repo.root}/.opencode/local.json`,
+      JSON.stringify({ overrides: { stats: { enabled: false } } }),
+    );
+    const { run, out } = cli(repo);
+    assert.equal(await run([]), 0);
+    assert.match(out[1], /\(stats\.enabled is false in the settings\)/);
+  });
+
+  test("the Ukrainian catalog is used with AI_LANG=uk", async () => {
+    const repo = setup();
+    const { run, out } = cli(repo, { AI_LANG: "uk" });
+    assert.equal(await run([]), 0);
+    assert.match(out[0], /^статистика: увімкнено \(зберігання 30 дн\./);
   });
 
   test("prints the table with dashes for missing values", async () => {
     const repo = setup();
     seeded(repo);
-    const { run, out } = cli(repo, { AI_STATS: "1" });
+    const { run, out } = cli(repo);
     assert.equal(await run([]), 0);
     assert.match(out[0], /^statistics: enabled .* 4 records/);
     const text = out.join("\n");
@@ -454,7 +554,7 @@ describe("stats command", () => {
   test("--by agent and --since filter the rows", async () => {
     const repo = setup();
     seeded(repo);
-    const { run, out } = cli(repo, { AI_STATS: "1" });
+    const { run, out } = cli(repo);
     assert.equal(await run(["--by", "agent", "--since", "7d"]), 0);
     assert.ok(out.some((line) => line.startsWith("dev")));
     assert.ok(out.some((line) => line.startsWith("qa")));
@@ -465,7 +565,7 @@ describe("stats command", () => {
   test("--json prints structured data", async () => {
     const repo = setup();
     seeded(repo);
-    const { run, out } = cli(repo, { AI_STATS: "1" });
+    const { run, out } = cli(repo);
     assert.equal(await run(["--json"]), 0);
     const data = JSON.parse(out.join("\n"));
     assert.equal(data.enabled, true);
@@ -488,7 +588,7 @@ describe("stats command", () => {
     const repo = setup();
     const ctx = seeded(repo);
     seed(ctx, [...readStats(ctx), { kind: "message", at: Date.now() - 90 * DAY }]);
-    const { run, out } = cli(repo);
+    const { run, out } = cli(repo, { AI_STATS: "0" });
     assert.equal(await run(["prune"]), 0);
     assert.ok(out.some((line) => line.startsWith("pruned: removed 1, kept 4")));
     assert.equal(readStats(ctx).length, 4);
@@ -503,5 +603,206 @@ describe("stats command", () => {
     assert.equal(existsSync(ctx.paths.stats), true);
     assert.equal(await run(["clear", "--yes"]), 0);
     assert.equal(existsSync(ctx.paths.stats), false);
+  });
+
+  test("filters narrow the rows and are echoed", async () => {
+    const repo = setup();
+    seeded(repo);
+    const { run, out } = cli(repo);
+    assert.equal(await run(["--agent", "dev", "--since", "30d"]), 0);
+    assert.ok(out.includes("filters: agent=dev"));
+    assert.ok(!out.some((line) => line.startsWith("beta")));
+    assert.match(out.at(-1), /^total\s+2\s/);
+    assert.equal(await run(["--agent", "nobody"]), 0);
+    assert.ok(out.includes("no records match the filters in the selected period"));
+  });
+
+  test("--by task says the link is unavailable when no record has a task", async () => {
+    const repo = setup();
+    seeded(repo);
+    const { run, out } = cli(repo);
+    assert.equal(await run(["--by", "task"]), 0);
+    assert.ok(out.some((line) => line.startsWith("unknown")));
+    assert.ok(out.some((line) => line.startsWith("task link unavailable")));
+    const ctx = repo.ctx();
+    seed(ctx, [...readStats(ctx), { kind: "message", at: Date.now() - 500, task: "t-7" }]);
+    out.length = 0;
+    assert.equal(await run(["--by", "task"]), 0);
+    assert.ok(out.some((line) => line.startsWith("t-7")));
+    assert.ok(!out.some((line) => line.startsWith("task link unavailable")));
+  });
+
+  test("--until limits the period; a date means the whole day", async () => {
+    const repo = setup();
+    const ctx = repo.ctx();
+    seed(ctx, [
+      { kind: "message", at: Date.UTC(2026, 11, 1, 23, 0), model: "a" },
+      { kind: "message", at: Date.UTC(2026, 11, 2, 1, 0), model: "b" },
+    ]);
+    const { run, out } = cli(repo);
+    assert.equal(await run(["--since", "2026-12-01", "--until", "2026-12-01"]), 0);
+    assert.ok(out.some((line) => line.startsWith("a")));
+    assert.ok(!out.some((line) => line.startsWith("b")));
+    assert.equal(await run(["--since", "2026-12-02", "--until", "2026-12-01"]), 2);
+    assert.equal(await run(["--until", "later"]), 2);
+    assert.ok(out.some((line) => line.includes('invalid --until "later"')));
+  });
+
+  test("export prints json and csv on stdout", async () => {
+    const repo = setup();
+    seeded(repo);
+    const { run, out } = cli(repo);
+    assert.equal(await run(["export", "--format", "csv", "--by", "agent", "--since", "7d"]), 0);
+    assert.deepEqual(out[0].split("\r\n"), [
+      "key,messages,input,output,reasoning,cacheRead,cacheWrite,durationMs,avgDurationMs,retries,errors,switches",
+      "dev,1,100,50,,,,2000,2000,1,0,0",
+      "qa,1,,,,,,,,0,0,0",
+    ]);
+    out.length = 0;
+    assert.equal(await run(["export", "--since", "7d"]), 0);
+    const data = JSON.parse(out[0]);
+    assert.equal(data.meta.by, "model");
+    assert.equal(data.meta.matched, 3);
+    assert.equal(data.totals.messages, 2);
+    assert.equal(await run(["export", "--format", "xml"]), 2);
+    assert.ok(out.some((line) => line.includes('invalid --format "xml"')));
+  });
+
+  test("--json of the view carries rows, series and availability", async () => {
+    const repo = setup();
+    seeded(repo);
+    const { run, out } = cli(repo);
+    assert.equal(await run(["--json", "--by", "day"]), 0);
+    const data = JSON.parse(out.join("\n"));
+    assert.equal(data.available.task, false);
+    assert.equal(data.available.duration, true);
+    assert.ok(Array.isArray(data.series));
+  });
+});
+
+describe("dedupe by id", () => {
+  const message = (id, extra = {}) => ({ kind: "message", id, model: "m", ...extra });
+
+  test("the same id is written once and a record without id is always written", async () => {
+    const repo = setup();
+    const ctx = repo.ctx();
+    assert.equal((await recordUsage(ctx, message("m:msg_1"))).recorded, true);
+    assert.deepEqual(await recordUsage(ctx, message("m:msg_1")), {
+      recorded: false,
+      reason: "duplicate",
+    });
+    assert.equal((await recordUsage(ctx, message(undefined))).recorded, true);
+    assert.equal((await recordUsage(ctx, message(undefined))).recorded, true);
+    assert.equal(lines(ctx).length, 3);
+  });
+
+  test("an id with unsafe characters is dropped instead of stored", () => {
+    assert.equal("id" in sanitizeRecord(message("m:a b"), { now: NOW }), false);
+    assert.equal("id" in sanitizeRecord(message("m:" + "x".repeat(300)), { now: NOW }), false);
+    assert.equal(sanitizeRecord(message("r:ses_1:2"), { now: NOW }).id, "r:ses_1:2");
+  });
+
+  test("a replay after a restart is skipped", async () => {
+    const repo = setup();
+    await recordUsage(repo.ctx(), message("m:msg_1"));
+    const restarted = repo.ctx();
+    assert.equal((await recordUsage(restarted, message("m:msg_1"))).recorded, false);
+    assert.equal(lines(restarted).length, 1);
+  });
+
+  test("an id older than the last 512 KiB is not found", async () => {
+    const repo = setup();
+    const ctx = repo.ctx();
+    seed(ctx, [
+      { kind: "message", at: NOW, id: "m:old" },
+      ...Array.from({ length: 4000 }, (_, i) => ({
+        kind: "message",
+        at: NOW,
+        model: "x".repeat(110),
+        session: `s${i}`,
+      })),
+    ]);
+    assert.ok(statSync(ctx.paths.stats).size > 512 * 1024);
+    assert.equal((await recordUsage(ctx, message("m:old"))).recorded, true);
+    assert.equal(readStats(ctx).filter((record) => record.id === "m:old").length, 1);
+  });
+
+  test("concurrent appends of the same ids give one line each", async () => {
+    const repo = setup();
+    const ctx = repo.ctx();
+    await Promise.all(
+      Array.from({ length: 40 }, (_, i) => recordUsage(ctx, message(`m:msg_${i % 10}`))),
+    );
+    assert.equal(lines(ctx).length, 10);
+  });
+
+  test("two processes appending the same events write each event once", async () => {
+    const repo = setup();
+    const ctx = repo.ctx();
+    const script = `
+      import { createContext } from ${JSON.stringify(new URL("../../scripts/ai/lib/context.mjs", import.meta.url).href)};
+      import { recordUsage } from ${JSON.stringify(new URL("../../scripts/ai/lib/stats.mjs", import.meta.url).href)};
+      const ctx = createContext({ root: process.argv[1] });
+      for (let i = 0; i < 25; i += 1) await recordUsage(ctx, { kind: "message", id: "m:msg_" + i });
+    `;
+    const run = () =>
+      new Promise((resolve, reject) => {
+        const child = spawn(process.execPath, ["--input-type=module", "-e", script, repo.root], {
+          env: { ...process.env, AI_STATS: "", AI_STATS_RETENTION_DAYS: "3650" },
+          stdio: "ignore",
+        });
+        child.on("error", reject);
+        child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`exit ${code}`))));
+      });
+    await Promise.all([run(), run()]);
+    const ids = lines(ctx).map((record) => record.id);
+    assert.equal(ids.length, 25);
+    assert.equal(new Set(ids).size, 25);
+  });
+
+  test("readStats drops duplicate ids that are already in the file", () => {
+    const repo = setup();
+    const ctx = repo.ctx();
+    seed(ctx, [
+      { kind: "message", at: 1, id: "m:a" },
+      { kind: "message", at: 2, id: "m:a" },
+      { kind: "message", at: 3 },
+      { kind: "message", at: 4 },
+    ]);
+    assert.equal(readStats(ctx).length, 3);
+  });
+
+  test("enforceLimits compacts duplicate ids", async () => {
+    const repo = setup();
+    const ctx = repo.ctx({}, NOW);
+    seed(ctx, [
+      { kind: "message", at: NOW, id: "m:a" },
+      { kind: "message", at: NOW, id: "m:a" },
+    ]);
+    const result = await enforceLimits(ctx);
+    assert.equal(result.removed, 1);
+    assert.equal(lines(ctx).length, 1);
+  });
+});
+
+describe("task field", () => {
+  test("a task is stored when given and absent otherwise", () => {
+    assert.equal(sanitizeRecord({ kind: "switch", task: "T-12" }, { now: NOW }).task, "T-12");
+    assert.equal("task" in sanitizeRecord({ kind: "switch" }, { now: NOW }), false);
+  });
+
+  test("aggregate groups by task and puts the rest under unknown", () => {
+    const records = [
+      { kind: "message", at: NOW, task: "a" },
+      { kind: "message", at: NOW, task: "a" },
+      { kind: "message", at: NOW },
+    ];
+    assert.deepEqual(
+      aggregate(records, { by: "task" }).rows.map((r) => [r.key, r.messages]),
+      [
+        ["a", 2],
+        ["unknown", 1],
+      ],
+    );
   });
 });

@@ -13,6 +13,7 @@ function sources(dir) {
   const out = [];
   for (const name of readdirSync(dir)) {
     const path = join(dir, name);
+    if (name === "vendor") continue;
     if (statSync(path).isDirectory()) out.push(...sources(path));
     else if (/\.(mjs|js)$/.test(name)) out.push(path);
   }

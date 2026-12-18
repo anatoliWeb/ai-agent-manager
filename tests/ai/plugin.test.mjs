@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import aiAgentManager from "../../.opencode/plugins/ai-agent-manager.js";
@@ -10,6 +10,7 @@ const KEYS = [
   "AI_AGENT_QUEUE_SECONDS",
   "AI_FILE_LEASES",
   "AI_STATS",
+  "AI_ANALYTICS",
   "AI_AGENT_SUPERVISED",
 ];
 
@@ -210,7 +211,7 @@ function readRecords(repo) {
 }
 
 test("statistics count a completed message once and keep only factual fields", async () => {
-  await withPlugin({ AI_STATS: "1" }, async ({ plugin, repo }) => {
+  await withPlugin({}, async ({ plugin, repo }) => {
     await emit(plugin, "message.updated", {
       info: { ...completedMessage().info, time: { created: 1000 }, tokens: undefined },
     });
@@ -233,11 +234,13 @@ test("statistics count a completed message once and keep only factual fields", a
       cacheWrite: 0,
     });
     assert.equal("cost" in record, false);
+    assert.equal(record.id, "m:msg_1");
+    assert.equal("task" in record, false);
   });
 });
 
 test("statistics record errors and retries", async () => {
-  await withPlugin({ AI_STATS: "1" }, async ({ plugin, repo }) => {
+  await withPlugin({}, async ({ plugin, repo }) => {
     await emit(
       plugin,
       "message.updated",
@@ -256,19 +259,142 @@ test("statistics record errors and retries", async () => {
     const error = records.find((r) => r.kind === "error");
     assert.equal(error.class, "rate_limit");
     assert.equal(error.status, 429);
-    assert.equal(records.find((r) => r.kind === "retry").attempt, 2);
+    const retry = records.find((r) => r.kind === "retry");
+    assert.equal(retry.attempt, 2);
+    assert.equal(error.id, "m:msg_err");
+    assert.equal(retry.id, "r:ses_a:msg_err:2");
   });
 });
 
-test("with statistics off the plugin creates no statistics file", async () => {
+test("statistics are on by default and AI_STATS=0 stops all of them", async () => {
   await withPlugin({}, async ({ plugin, repo }) => {
+    await emit(plugin, "message.updated", completedMessage());
+    assert.equal(readRecords(repo).length, 1);
+  });
+  await withPlugin({ AI_STATS: "0" }, async ({ plugin, repo }) => {
+    await emit(plugin, "message.updated", completedMessage());
+    await emit(plugin, "session.status", {
+      sessionID: "ses_a",
+      status: { type: "retry", attempt: 1, message: "rate limit" },
+    });
+    assert.equal(existsSync(join(repo.root, ".opencode", "runtime", "stats.jsonl")), false);
+  });
+});
+
+test("the user override and local.json turn statistics off", async () => {
+  for (const local of [
+    { stats: { enabled: false } },
+    { overrides: { stats: { enabled: false } } },
+  ]) {
+    await withPlugin({}, async ({ plugin, repo }) => {
+      writeFileSync(join(repo.root, ".opencode", "local.json"), JSON.stringify(local));
+      await emit(plugin, "message.updated", completedMessage());
+      assert.equal(existsSync(join(repo.root, ".opencode", "runtime", "stats.jsonl")), false);
+    });
+  }
+});
+
+test("a replayed event, a second plugin instance and a restart never count twice", async () => {
+  await withPlugin({}, async ({ plugin, repo }) => {
+    const second = await aiAgentManager({ directory: repo.root, worktree: "/" });
+    await Promise.all([
+      emit(plugin, "message.updated", completedMessage()),
+      emit(second, "message.updated", completedMessage()),
+    ]);
+    const restarted = await aiAgentManager({ directory: repo.root, worktree: "/" });
+    await emit(restarted, "message.updated", completedMessage());
+    await emit(restarted, "message.updated", completedMessage({ id: "msg_2" }));
+    const retry = { sessionID: "ses_a", status: { type: "retry", attempt: 1, message: "slow" } };
+    await Promise.all([
+      emit(plugin, "session.status", retry),
+      emit(second, "session.status", retry),
+    ]);
+    const records = readRecords(repo);
+    assert.deepEqual(records.map((r) => r.id).sort(), ["m:msg_1", "m:msg_2", "r:ses_a:msg_1:1"]);
+  });
+});
+
+test("a supervised run stores the task of the supervisor and an interactive one does not", async () => {
+  await withPlugin({ AI_AGENT_SUPERVISED: "1" }, async ({ plugin, repo }) => {
+    mkdirSync(join(repo.root, ".opencode", "runtime"), { recursive: true });
+    writeFileSync(
+      join(repo.root, ".opencode", "runtime", "session.json"),
+      JSON.stringify({ task: "T-42", taskGiven: true, status: "running" }),
+    );
+    await emit(plugin, "message.updated", completedMessage());
+    await emit(plugin, "message.updated", completedMessage({ id: "msg_3" }));
+    assert.deepEqual(
+      readRecords(repo).map((r) => r.task),
+      ["T-42", "T-42"],
+    );
+  });
+  await withPlugin({}, async ({ plugin, repo }) => {
+    mkdirSync(join(repo.root, ".opencode", "runtime"), { recursive: true });
+    writeFileSync(
+      join(repo.root, ".opencode", "runtime", "session.json"),
+      JSON.stringify({ task: "T-42" }),
+    );
+    await emit(plugin, "message.updated", completedMessage());
+    assert.equal("task" in readRecords(repo)[0], false);
+  });
+});
+
+function writeRuntime(repo, name, value) {
+  mkdirSync(join(repo.root, ".opencode", "runtime"), { recursive: true });
+  writeFileSync(join(repo.root, ".opencode", "runtime", name), JSON.stringify(value));
+}
+
+test("records are tagged with the current task of `task begin` when no supervisor task is known", async () => {
+  await withPlugin({}, async ({ plugin, repo }) => {
+    writeRuntime(repo, "task-current.json", { task: "T-7", at: 1 });
+    await emit(plugin, "message.updated", completedMessage());
+    await emit(plugin, "session.status", {
+      sessionID: "ses_a",
+      status: { type: "retry", attempt: 1, message: "slow" },
+    });
+    assert.deepEqual(
+      readRecords(repo).map((r) => r.task),
+      ["T-7", "T-7"],
+    );
+  });
+});
+
+test("an auto-generated supervisor task is not stored and the current task is used instead", async () => {
+  await withPlugin({ AI_AGENT_SUPERVISED: "1" }, async ({ plugin, repo }) => {
+    writeRuntime(repo, "session.json", { task: "task-1734000000000", status: "running" });
+    await emit(plugin, "message.updated", completedMessage());
+    assert.equal("task" in readRecords(repo)[0], false);
+    writeRuntime(repo, "task-current.json", { task: "T-7", at: 1 });
+    await emit(plugin, "message.updated", completedMessage({ id: "msg_4" }));
+    assert.equal(readRecords(repo)[1].task, "T-7");
+  });
+});
+
+test("the supervisor task wins over the current task", async () => {
+  await withPlugin({ AI_AGENT_SUPERVISED: "1" }, async ({ plugin, repo }) => {
+    writeRuntime(repo, "session.json", { task: "T-42", taskGiven: true, status: "running" });
+    writeRuntime(repo, "task-current.json", { task: "T-7", at: 1 });
+    await emit(plugin, "message.updated", completedMessage());
+    assert.equal(readRecords(repo)[0].task, "T-42");
+  });
+});
+
+test("no task tag with analytics off, and nothing at all with statistics off", async () => {
+  await withPlugin({ AI_ANALYTICS: "0" }, async ({ plugin, repo }) => {
+    writeRuntime(repo, "task-current.json", { task: "T-7", at: 1 });
+    await emit(plugin, "message.updated", completedMessage());
+    assert.equal(readRecords(repo).length, 1);
+    assert.equal("task" in readRecords(repo)[0], false);
+  });
+  await withPlugin({ AI_STATS: "0" }, async ({ plugin, repo }) => {
+    writeRuntime(repo, "task-current.json", { task: "T-7", at: 1 });
     await emit(plugin, "message.updated", completedMessage());
     assert.equal(existsSync(join(repo.root, ".opencode", "runtime", "stats.jsonl")), false);
   });
 });
 
 test("the supervised mode still collects statistics but skips provider failure recording", async () => {
-  await withPlugin({ AI_STATS: "1", AI_AGENT_SUPERVISED: "1" }, async ({ plugin, repo }) => {
+  await withPlugin({ AI_AGENT_SUPERVISED: "1" }, async ({ plugin, repo }) => {
     await emit(
       plugin,
       "message.updated",

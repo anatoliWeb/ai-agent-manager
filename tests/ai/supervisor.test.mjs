@@ -14,6 +14,7 @@ import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { createContext } from "../../scripts/ai/lib/context.mjs";
 import { readState, readSession } from "../../scripts/ai/lib/state.mjs";
+import { readStats } from "../../scripts/ai/lib/stats.mjs";
 import {
   isMarked,
   markStep,
@@ -114,6 +115,58 @@ describe("supervised headless run against a fake OpenCode server", () => {
     assert.equal(state.providers.gpt.state, "open");
     assert.equal(out.switches.length, 1);
     assert.ok(r.events().some((e) => e.event === "model-switch"));
+  });
+
+  it("records the switch with an id and the task of the run when statistics are on", async () => {
+    const r = makeRepo({ behavior: { openai: "401" } });
+    r.ctx.env.AI_STATS = "";
+    const out = await runSupervised(r.ctx, {
+      prompt: "task",
+      taskId: "T-9",
+      io: r.io,
+      sleep: noSleep,
+    });
+    assert.equal(out.status, "done");
+    const records = readStats(r.ctx).filter((record) => record.kind === "switch");
+    assert.equal(records.length, 1);
+    assert.equal(records[0].task, "T-9");
+    assert.equal(records[0].id, `s:${records[0].session}:${records[0].at}`);
+    assert.equal(records[0].agent, "orchestrator");
+  });
+
+  it("tags the switch with the current task only when the run has no --task", async () => {
+    const own = makeRepo({ behavior: { openai: "401" } });
+    own.ctx.env.AI_STATS = "";
+    mkdirSync(own.ctx.paths.runtime, { recursive: true });
+    writeFileSync(own.ctx.paths.taskCurrent, JSON.stringify({ task: "T-7", at: 1 }));
+    await runSupervised(own.ctx, { prompt: "task", io: own.io, sleep: noSleep });
+    const [generated] = readStats(own.ctx).filter((record) => record.kind === "switch");
+    assert.equal(generated.task, "T-7");
+    assert.equal(readSession(own.ctx).taskGiven, false);
+
+    const given = makeRepo({ behavior: { openai: "401" } });
+    given.ctx.env.AI_STATS = "";
+    mkdirSync(given.ctx.paths.runtime, { recursive: true });
+    writeFileSync(given.ctx.paths.taskCurrent, JSON.stringify({ task: "T-7", at: 1 }));
+    await runSupervised(given.ctx, { prompt: "task", taskId: "T-9", io: given.io, sleep: noSleep });
+    const [explicit] = readStats(given.ctx).filter((record) => record.kind === "switch");
+    assert.equal(explicit.task, "T-9");
+    assert.equal(readSession(given.ctx).taskGiven, true);
+  });
+
+  it("stores no task on the switch when there is neither --task nor a current task", async () => {
+    const r = makeRepo({ behavior: { openai: "401" } });
+    r.ctx.env.AI_STATS = "";
+    await runSupervised(r.ctx, { prompt: "task", io: r.io, sleep: noSleep });
+    const [record] = readStats(r.ctx).filter((entry) => entry.kind === "switch");
+    assert.equal("task" in record, false);
+  });
+
+  it("records no switch when AI_STATS=0", async () => {
+    const r = makeRepo({ behavior: { openai: "401" } });
+    r.ctx.env.AI_STATS = "0";
+    await runSupervised(r.ctx, { prompt: "task", io: r.io, sleep: noSleep });
+    assert.equal(existsSync(r.ctx.paths.stats), false);
   });
 
   it("gives up an endless rate-limit retry loop and switches provider", async () => {

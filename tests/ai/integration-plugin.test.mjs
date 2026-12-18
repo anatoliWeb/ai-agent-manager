@@ -274,9 +274,9 @@ describe("manager plugin inside a real OpenCode with a local mock provider", { s
     const delegateOnce = delegateTo(["WORKER 1"]);
     const workers = async () => ({ text: "worker finished" });
 
-    it("records one message per completed assistant message and no cost", async (t) => {
+    it("records one message per completed assistant message by default and no cost", async (t) => {
       const { s, run } = await runScenario({
-        env: { AI_STATS: 1 },
+        env: {},
         orchestrator: delegateOnce,
         workers,
       });
@@ -290,7 +290,10 @@ describe("manager plugin inside a real OpenCode with a local mock provider", { s
       assert.equal(messages.length, main.length, JSON.stringify(records));
       assert.equal(messages.filter((r) => r.provider === "mk_gpt").length, 2);
       assert.equal(messages.filter((r) => r.provider === "mk_claude").length, 1);
+      assert.equal(new Set(messages.map((r) => r.id)).size, messages.length, "ids must be unique");
       for (const record of messages) {
+        assert.match(record.id, /^m:msg_[A-Za-z0-9]+$/);
+        assert.equal("task" in record, false, "an interactive run has no supervisor task");
         assert.equal(record.model, "m1");
         assert.ok(record.agent, "agent is missing");
         assert.ok(record.session, "session is missing");
@@ -314,7 +317,7 @@ describe("manager plugin inside a real OpenCode with a local mock provider", { s
 
     it("records a retry after a 429 and an error after a 401", async (t) => {
       const retried = await runScenario({
-        env: { AI_STATS: 1 },
+        env: {},
         orchestrator: ({ count }) => (count === 1 ? { fail: 429 } : { text: "recovered" }),
         workers,
       });
@@ -326,10 +329,11 @@ describe("manager plugin inside a real OpenCode with a local mock provider", { s
       assert.ok(retry, "no retry record");
       assert.ok(retry.attempt >= 1);
       assert.equal(retry.provider, "mk_gpt");
+      assert.match(retry.id, /^r:ses_[A-Za-z0-9]+:msg_[A-Za-z0-9]+:\d+$/);
       assert.equal(afterRetry.filter((r) => r.kind === "message").length, 1);
 
       const rejected = await runScenario({
-        env: { AI_STATS: 1 },
+        env: {},
         orchestrator: () => ({ fail: 401 }),
         workers,
       });
@@ -347,8 +351,12 @@ describe("manager plugin inside a real OpenCode with a local mock provider", { s
       }
     });
 
-    it("writes nothing when AI_STATS is not set", async () => {
-      const { run } = await runScenario({ env: {}, orchestrator: delegateOnce, workers });
+    it("writes nothing when AI_STATS=0", async () => {
+      const { run } = await runScenario({
+        env: { AI_STATS: 0 },
+        orchestrator: delegateOnce,
+        workers,
+      });
       assert.equal(run.status, 0, run.stderr.slice(0, 500));
       await sleep(1500);
       assert.equal(existsSync(statsPath()), false, "stats.jsonl must not be created");
