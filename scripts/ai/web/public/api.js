@@ -9,12 +9,7 @@ async function request(path, options) {
   } catch {
     throw new Error(t("error.unreachable"));
   }
-  let data = null;
-  try {
-    data = await response.json();
-  } catch {
-    data = null;
-  }
+  const data = await response.json().catch(() => null);
   if (!response.ok || data?.ok === false) {
     const error = new Error(data?.error ?? `HTTP ${response.status}`);
     error.data = data;

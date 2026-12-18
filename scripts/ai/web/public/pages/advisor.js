@@ -5,6 +5,7 @@ import {
   duration,
   fill,
   h,
+  label,
   mono,
   notAvailable,
   num,
@@ -18,12 +19,7 @@ const shortId = (id) => (String(id).length > 18 ? `${String(id).slice(0, 18)}…
 const baseName = (path) => String(path).split(/[\\/]/).pop();
 const errorText = (error) => error.data?.error ?? error.message;
 
-function label(prefix, name) {
-  const text = t(`${prefix}.${name}`);
-  return text === `${prefix}.${name}` ? name : text;
-}
-
-function percent(value, { signed = false, points = false } = {}) {
+export function percent(value, { signed = false, points = false } = {}) {
   if (typeof value !== "number") return notAvailable();
   const sign = signed && value > 0 ? "+" : "";
   return `${sign}${value.toFixed(1)}${points ? ` ${t("advisor.points")}` : "%"}`;
@@ -97,7 +93,7 @@ function skippedList(skipped) {
   );
 }
 
-function recommendationReason(item) {
+export function recommendationReason(item) {
   const expected = item.expected;
   if (!expected) return item.reason ?? notAvailable();
   const parts = [];
@@ -173,11 +169,11 @@ function changesTable(changes, caption) {
   });
 }
 
-function aliasName(value) {
+export function aliasName(value) {
   return value && typeof value === "object" ? value.alias : value;
 }
 
-function changeSummary(changes) {
+export function changeSummary(changes) {
   return (changes ?? [])
     .map((change) => `${change.role}: ${aliasName(change.from)} → ${aliasName(change.to)}`)
     .join("\n");
@@ -195,8 +191,46 @@ function problemItems(problems) {
   );
 }
 
+export const SAFETY_CODES = ["advisor-unsafe", "environment-unavailable", "config-too-large"];
+
+export function sessionNote(session) {
+  if (!session || typeof session !== "object") return null;
+  if (session.deleted === true) return { kind: "deleted" };
+  const reason = session.reason ? `: ${session.reason}` : "";
+  if (!session.id) return { kind: "unknown", text: t("advisor.session.noId", { reason }) };
+  return {
+    kind: "kept",
+    text: t("advisor.session.notDeleted", { id: session.id, reason }),
+    command: `opencode session delete ${session.id}`,
+  };
+}
+
+export function codeMessage(data) {
+  if (!SAFETY_CODES.includes(data?.code)) return null;
+  return t(`advisor.code.${data.code}`, { size: data.size ?? "?", limit: data.limit ?? "?" });
+}
+
+function sessionView(session) {
+  const note = sessionNote(session);
+  if (!note) return null;
+  if (note.kind === "deleted") return h("p", { class: "muted" }, t("advisor.session.deleted"));
+  return h("p", { class: "note" }, note.text, note.command ? [" ", mono(note.command)] : null);
+}
+
 function errorBlock(error) {
   const data = error.data ?? {};
+  const message = codeMessage(data);
+  if (message) {
+    return h(
+      "div",
+      { role: "alert" },
+      h("p", { class: "error" }, message),
+      data.code === "environment-unavailable" && data.reason
+        ? h("p", { class: "muted" }, `${t("advisor.detail")}: ${data.reason}`)
+        : null,
+      sessionView(data.session),
+    );
+  }
   if (data.code === "stats-disabled") {
     const reason = data.lock ?? data.lockedBy;
     return h(
@@ -226,8 +260,8 @@ export async function render(root, ctx) {
   const state = { activeAgents: null, allowActive: false, envOverride: null };
   const slots = {
     recommendations: h("div", {}, h("p", { class: "muted" }, t("loading"))),
-    simulator: h("div", {}),
-    ai: h("div", {}),
+    simulator: h("div", {}, h("p", { class: "muted" }, t("loading"))),
+    ai: h("div", {}, h("p", { class: "muted" }, t("advisor.ai.checking"))),
     proposals: h("div", {}, h("p", { class: "muted" }, t("loading"))),
   };
   const detail = h("div", { "aria-live": "polite" });
@@ -499,6 +533,10 @@ export async function render(root, ctx) {
           )
         : null,
       usageLine(data.tokens),
+      data.environment?.projectProvidersEnabled
+        ? h("p", { class: "muted" }, t("advisor.environment.projectProviders"))
+        : null,
+      sessionView(data.session),
       data.usage?.recorded === false
         ? h("p", { class: "muted" }, t("advisor.usageNotRecorded"))
         : null,
@@ -506,6 +544,14 @@ export async function render(root, ctx) {
   }
 
   async function buildAi() {
+    try {
+      await buildAiView();
+    } catch (error) {
+      fill(slots.ai, errorBlock(error));
+    }
+  }
+
+  async function buildAiView() {
     let data;
     try {
       data = await get("/advisor/models");
@@ -515,19 +561,22 @@ export async function render(root, ctx) {
     }
     const available = data.models.filter((item) => item.available !== false);
     const storedMissing = data.stored && data.storedAvailable === false;
+    const chosenStored = Boolean(data.stored) && !storedMissing;
     const select = h(
       "select",
       { id: "advisor-model" },
+      chosenStored
+        ? null
+        : h(
+            "option",
+            { value: "", disabled: true, selected: true },
+            storedMissing
+              ? t("advisor.ai.storedUnavailable", { model: data.stored })
+              : t("advisor.ai.chooseModel"),
+          ),
       available.map((item) =>
         h("option", { value: item.id, selected: item.id === data.stored }, item.id),
       ),
-      storedMissing
-        ? h(
-            "option",
-            { value: "", disabled: true },
-            t("advisor.ai.storedUnavailable", { model: data.stored }),
-          )
-        : null,
     );
     const result = h("div", { "aria-live": "polite" });
     const buttons = [];
@@ -538,7 +587,10 @@ export async function render(root, ctx) {
           type: "button",
           disabled: available.length === 0,
           onclick: async () => {
-            if (!select.value) return;
+            if (!select.value) {
+              ctx.notify(t("advisor.ai.chooseModel"), true);
+              return;
+            }
             if (!confirm(t("advisor.ai.confirm", { model: select.value }))) return;
             for (const button of buttons) button.disabled = true;
             fill(result, h("p", { class: "muted" }, t("advisor.ai.running")));
@@ -896,5 +948,7 @@ export async function render(root, ctx) {
     section(t("advisor.proposals"), slots.proposals, detail),
   );
   await loadStatus();
-  await Promise.all([loadProposals(), loadRecommendations(), buildSimulator(), buildAi()]);
+  loadRecommendations();
+  buildAi();
+  await Promise.all([loadProposals(), buildSimulator()]);
 }

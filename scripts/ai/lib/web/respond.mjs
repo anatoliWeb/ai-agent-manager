@@ -13,6 +13,9 @@ export function denied(code, message, extra = {}) {
 const CODE_STATUS = [
   [/apply[-_]?failed/, 500],
   [/env[-_]?override/, 409],
+  [/environment[-_]?unavailable/, 503],
+  [/unsafe/, 403],
+  [/too[-_]?large/, 422],
   [/disabled|locked|forbidden/, 403],
   [/confirm/, 400],
   [/invalid[-_]?id/, 400],

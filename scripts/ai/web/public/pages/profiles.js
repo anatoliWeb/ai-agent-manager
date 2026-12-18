@@ -1,5 +1,5 @@
 import { get, post } from "../api.js";
-import { add, dataTable, duration, h, mono, section, yesNo } from "../dom.js";
+import { add, dataTable, duration, h, label, mono, section, yesNo } from "../dom.js";
 import { t } from "../i18n.js";
 
 function action(ctx, label, run, disabled = false) {
@@ -76,7 +76,7 @@ function providersTable(data, ctx) {
       return [
         provider.key,
         mono(provider.opencode),
-        provider.status,
+        label("state", provider.status),
         yesNo(provider.enabled),
         provider.cooldownRemainingMs > 0 ? duration(provider.cooldownRemainingMs) : t("none"),
         provider.lockedBy

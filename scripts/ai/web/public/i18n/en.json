@@ -470,5 +470,24 @@
   "advisor.applyFailed": "The change failed.",
   "advisor.detail": "Detail",
   "advisor.notRestored": "The previous settings could not be restored. Check the backup.",
-  "advisor.nothingChanged": "Nothing was changed."
+  "advisor.nothingChanged": "Nothing was changed.",
+
+  "analytics.noChartData": "no values were reported for this selection",
+  "state.closed": "no recent failure",
+  "state.open": "paused after failures",
+  "state.half-open": "being probed",
+
+  "advisor.ai.checking": "Asking OpenCode for the available models. This can take a while.",
+
+  "advisor.ai.chooseModel": "Choose a model",
+
+  "setting.advisor.projectProviders": "Advisor may use providers defined in the project's OpenCode files",
+
+  "advisor.code.advisor-unsafe": "The advisor was stopped because it could not be confirmed that it runs without tools. Nothing was sent to the model and nothing was changed.",
+  "advisor.code.environment-unavailable": "The OpenCode configuration could not be read, so the advisor was not started. Try again in a moment.",
+  "advisor.code.config-too-large": "The advisor configuration is {size} bytes, more than the limit of {limit}. Reduce the providers that come from the project's OpenCode files.",
+  "advisor.session.deleted": "The OpenCode session of this run was deleted.",
+  "advisor.session.notDeleted": "The OpenCode session {id} of this run could not be deleted{reason}. You can remove it by hand with:",
+  "advisor.session.noId": "The OpenCode session of this run could not be deleted{reason}. Its id is not known; look for it with opencode session list.",
+  "advisor.environment.projectProviders": "Providers from the project's OpenCode files were allowed for this run."
 }

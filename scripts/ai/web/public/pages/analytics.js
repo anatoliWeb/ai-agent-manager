@@ -25,7 +25,7 @@ const TOKEN_LABELS = {
   total: "analytics.col.totalTokens",
 };
 
-const seconds = (ms) => (typeof ms === "number" ? Number((ms / SECOND).toFixed(2)) : null);
+export const seconds = (ms) => (typeof ms === "number" ? Number((ms / SECOND).toFixed(2)) : null);
 
 function successCell(row, minSample) {
   if (row.status === "insufficient_data") {
@@ -144,6 +144,10 @@ function chartBlock(title, canvas, note) {
     h("div", { class: "chart-box" }, canvas),
     note ?? null,
   );
+}
+
+export function hasValues(values) {
+  return values.some((value) => typeof value === "number" && Number.isFinite(value));
 }
 
 function emptyChart(title, reason) {
@@ -281,8 +285,9 @@ export async function render(root, ctx) {
     const main = sets[state.group];
     const totals = main.totals ?? {};
     const pending = [];
-    const figure = (title, builder, note) => {
+    const figure = (title, builder, note, values) => {
       if (!chartsReady()) return emptyChart(title, t("analytics.noCharts"));
+      if (values && !hasValues(values)) return emptyChart(title, t("analytics.noChartData"));
       const element = canvas(title);
       pending.push(() => builder(element));
       return chartBlock(title, element, note);
@@ -353,6 +358,8 @@ export async function render(root, ctx) {
                       (row) => row.tokensPerAccepted ?? null,
                       "analytics.col.tokensPerAccepted",
                     ),
+                    null,
+                    [first.tokensPerAccepted, second.tokensPerAccepted],
                   ),
                   figure(
                     t("analytics.chart.compareTime"),
@@ -360,6 +367,8 @@ export async function render(root, ctx) {
                       (row) => seconds(row.time?.perAcceptedMs),
                       "analytics.col.timePerAccepted",
                     ),
+                    null,
+                    [first.time?.perAcceptedMs, second.time?.perAcceptedMs],
                   ),
                 )
               : h("p", { class: "muted" }, t("analytics.compare.choose")),
@@ -381,97 +390,122 @@ export async function render(root, ctx) {
       ),
       section(
         t("analytics.charts"),
-        h(
-          "div",
-          { class: "charts" },
-          figure(t("analytics.chart.tokensByDay"), (element) =>
-            drawChart(
-              charts,
-              element,
-              "bar",
-              days.map((point) => point.day),
-              (colors) =>
-                stacked
-                  ? ["input", "output", "reasoning", "cache"].map((key, index) =>
-                      dataset(
-                        t(key === "cache" ? "analytics.cache" : `stats.col.${key}`),
-                        days.map((point) => point[key]),
-                        colors,
-                        index,
-                      ),
+        main.rows.length === 0
+          ? h("p", { class: "muted" }, t("analytics.empty"))
+          : h(
+              "div",
+              { class: "charts" },
+              figure(
+                t("analytics.chart.tokensByDay"),
+                (element) =>
+                  drawChart(
+                    charts,
+                    element,
+                    "bar",
+                    days.map((point) => point.day),
+                    (colors) =>
+                      stacked
+                        ? ["input", "output", "reasoning", "cache"].map((key, index) =>
+                            dataset(
+                              t(key === "cache" ? "analytics.cache" : `stats.col.${key}`),
+                              days.map((point) => point[key]),
+                              colors,
+                              index,
+                            ),
+                          )
+                        : [
+                            dataset(
+                              t("analytics.col.totalTokens"),
+                              days.map((point) => point.total),
+                              colors,
+                              0,
+                            ),
+                          ],
+                    { stacked: true },
+                  ),
+                null,
+                days.flatMap((point) => [
+                  point.input,
+                  point.output,
+                  point.reasoning,
+                  point.cache,
+                  point.total,
+                ]),
+              ),
+              ...["model", "agent", "provider"].map((by) =>
+                figure(
+                  t("analytics.chart.usageBy", { group: t(`analytics.group.${by}`) }),
+                  bars(
+                    sets[by].rows,
+                    (row) => row.tokens?.total ?? null,
+                    t("analytics.col.totalTokens"),
+                    0,
+                  ),
+                  null,
+                  sets[by].rows.map((row) => row.tokens?.total),
+                ),
+              ),
+              figure(
+                t("analytics.chart.successByModel"),
+                bars(enough, (row) => row.successRate, t("analytics.col.successRate"), 0),
+                lacking.length
+                  ? h(
+                      "p",
+                      { class: "muted" },
+                      `${t("analytics.notEnough")}: ${lacking.map((row) => row.key).join(", ")}`,
                     )
-                  : [
-                      dataset(
-                        t("analytics.col.totalTokens"),
-                        days.map((point) => point.total),
-                        colors,
-                        0,
-                      ),
-                    ],
-              { stacked: true },
-            ),
-          ),
-          ...["model", "agent", "provider"].map((by) =>
-            figure(
-              t("analytics.chart.usageBy", { group: t(`analytics.group.${by}`) }),
-              bars(
-                sets[by].rows,
-                (row) => row.tokens?.total ?? null,
-                t("analytics.col.totalTokens"),
-                0,
+                  : null,
+                enough.map((row) => row.successRate),
+              ),
+              figure(
+                t("analytics.chart.meanMedian"),
+                (element) =>
+                  drawChart(charts, element, "bar", keys, (colors) => [
+                    dataset(
+                      t("analytics.col.meanTime"),
+                      main.rows.map((row) => seconds(row.time?.meanMs)),
+                      colors,
+                      0,
+                    ),
+                    dataset(
+                      t("analytics.col.medianTime"),
+                      main.rows.map((row) => seconds(row.time?.medianMs)),
+                      colors,
+                      1,
+                    ),
+                  ]),
+                null,
+                main.rows.flatMap((row) => [row.time?.meanMs, row.time?.medianMs]),
+              ),
+              figure(
+                t("analytics.chart.retries"),
+                bars(main.rows, (row) => row.retries ?? null, t("analytics.col.retries"), 0),
+                null,
+                main.rows.map((row) => row.retries),
+              ),
+              figure(
+                t("analytics.chart.tokensPerAccepted"),
+                bars(
+                  main.rows,
+                  (row) => row.tokensPerAccepted ?? null,
+                  t("analytics.col.tokensPerAccepted"),
+                  0,
+                ),
+                null,
+                main.rows.map((row) => row.tokensPerAccepted),
+              ),
+              figure(
+                t("analytics.chart.timePerAccepted"),
+                bars(
+                  main.rows,
+                  (row) => seconds(row.time?.perAcceptedMs),
+                  t("analytics.col.timePerAccepted"),
+                  1,
+                ),
+                null,
+                main.rows.map((row) => row.time?.perAcceptedMs),
               ),
             ),
-          ),
-          figure(
-            t("analytics.chart.successByModel"),
-            bars(enough, (row) => row.successRate, t("analytics.col.successRate"), 0),
-            lacking.length
-              ? h(
-                  "p",
-                  { class: "muted" },
-                  `${t("analytics.notEnough")}: ${lacking.map((row) => row.key).join(", ")}`,
-                )
-              : null,
-          ),
-          figure(t("analytics.chart.meanMedian"), (element) =>
-            drawChart(charts, element, "bar", keys, (colors) => [
-              dataset(
-                t("analytics.col.meanTime"),
-                main.rows.map((row) => seconds(row.time?.meanMs)),
-                colors,
-                0,
-              ),
-              dataset(
-                t("analytics.col.medianTime"),
-                main.rows.map((row) => seconds(row.time?.medianMs)),
-                colors,
-                1,
-              ),
-            ]),
-          ),
-          figure(
-            t("analytics.chart.retries"),
-            bars(main.rows, (row) => row.retries ?? null, t("analytics.col.retries"), 0),
-          ),
-          figure(
-            t("analytics.chart.tokensPerAccepted"),
-            bars(
-              main.rows,
-              (row) => row.tokensPerAccepted ?? null,
-              t("analytics.col.tokensPerAccepted"),
-              0,
-            ),
-          ),
-          figure(
-            t("analytics.chart.timePerAccepted"),
-            bars(
-              main.rows,
-              (row) => seconds(row.time?.perAcceptedMs),
-              t("analytics.col.timePerAccepted"),
-              1,
-            ),
-          ),
-        ),
       ),
       section(t("analytics.chart.compare"), compareBlock),
     );

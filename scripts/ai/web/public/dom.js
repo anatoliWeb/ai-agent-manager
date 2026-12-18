@@ -1,4 +1,5 @@
 import { currentLanguage, t } from "./i18n.js";
+import { labelWith } from "./labels.js";
 
 export function h(tag, props = {}, ...children) {
   const node = document.createElement(tag);
@@ -121,4 +122,8 @@ export function facts(entries) {
 
 export function errorMessage(error) {
   return h("p", { class: "error", role: "alert" }, error.message);
+}
+
+export function label(prefix, name) {
+  return labelWith(t, prefix, name);
 }

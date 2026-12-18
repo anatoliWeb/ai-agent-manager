@@ -1,5 +1,5 @@
 import { get, post } from "../api.js";
-import { add, dataTable, h, mono, section } from "../dom.js";
+import { add, dataTable, fill, h, mono, section } from "../dom.js";
 import { t } from "../i18n.js";
 
 const GROUPS = [
@@ -8,17 +8,16 @@ const GROUPS = [
   ["failover", ["autoFallback", "autoRecovery"]],
   ["stats", ["stats.enabled", "stats.retentionDays", "stats.maxMegabytes"]],
   ["analytics", ["analytics.enabled"]],
-  ["advisor", ["advisor.enabled", "advisor.model"]],
+  ["advisor", ["advisor.enabled", "advisor.model", "advisor.projectProviders"]],
   ["web", ["web.enabled", "web.host", "web.port", "web.autoPort"]],
 ];
 
-function modelSelect(id, row, models, disabled) {
+function fillModelSelect(select, row, models) {
   const offered = (models?.models ?? []).filter((item) => item.available).map((item) => item.id);
   const stored = String(row.value ?? "");
   const missing = stored !== "" && !offered.includes(stored);
-  return h(
-    "select",
-    { id, disabled },
+  fill(
+    select,
     h("option", { value: "", selected: stored === "" }, t("settings.value.none")),
     offered.map((value) => h("option", { value, selected: value === stored }, value)),
     missing
@@ -31,12 +30,21 @@ function modelSelect(id, row, models, disabled) {
   );
 }
 
-function control(row, rule, models) {
+function modelSelect(id, row) {
+  const stored = String(row.value ?? "");
+  return h(
+    "select",
+    { id, disabled: true },
+    h("option", { value: stored, selected: true }, stored || t("settings.value.none")),
+  );
+}
+
+function control(row, rule) {
   const id = `setting-${row.key}`;
   const disabled = Boolean(row.lock) || !row.editable;
   if (!rule) return h("input", { id, type: "text", value: String(row.value), readOnly: true });
   if (rule.kind === "pattern" && row.key === "advisor.model") {
-    return modelSelect(id, row, models, disabled || !models);
+    return modelSelect(id, row);
   }
   if (rule.kind === "pattern")
     return h("input", { id, type: "text", value: String(row.value), disabled });
@@ -63,13 +71,13 @@ function control(row, rule, models) {
   });
 }
 
-function readValue(input, rule) {
+export function readValue(input, rule) {
   if (rule.kind === "bool") return input.checked;
   if (rule.kind === "enum" || rule.kind === "pattern") return input.value;
   return input.value.trim();
 }
 
-function sourceText(row) {
+export function sourceText(row) {
   const known = ["builtin", "defaults", "local", "override"].includes(row.source);
   const parts = [
     row.source.startsWith("env ")
@@ -82,8 +90,8 @@ function sourceText(row) {
   return parts.join(". ");
 }
 
-function settingRow(row, rule, ctx, models) {
-  const input = control(row, rule, models);
+function settingRow(row, rule, ctx) {
+  const input = control(row, rule);
   const save = async () => {
     try {
       const result = await post("/settings/set", { key: row.key, value: readValue(input, rule) });
@@ -162,9 +170,9 @@ function profileSection(profiles, ctx) {
 export async function render(root, ctx) {
   const [settings, profiles] = await Promise.all([get("/settings"), get("/profiles")]);
   const rows = new Map(settings.rows.map((row) => [row.key, row]));
-  const models = ctx.features.advisor.enabled
-    ? await get("/advisor/models").catch(() => null)
-    : null;
+  const modelsPending = ctx.features.advisor.enabled
+    ? get("/advisor/models").catch(() => null)
+    : Promise.resolve(null);
   const reset = h(
     "button",
     {
@@ -195,10 +203,18 @@ export async function render(root, ctx) {
           head: [t("col.setting"), t("col.value"), t("col.source"), t("col.action")],
           rows: keys
             .filter((key) => rows.has(key))
-            .map((key) => settingRow(rows.get(key), settings.schema[key], ctx, models)),
+            .map((key) => settingRow(rows.get(key), settings.schema[key], ctx)),
         }),
       ),
     ),
     h("p", {}, reset),
   );
+  const modelRow = rows.get("advisor.model");
+  const modelInput = document.getElementById("setting-advisor.model");
+  if (modelRow && modelInput) {
+    modelsPending.then((models) => {
+      fillModelSelect(modelInput, modelRow, models);
+      modelInput.disabled = Boolean(modelRow.lock) || !modelRow.editable || !models;
+    });
+  }
 }

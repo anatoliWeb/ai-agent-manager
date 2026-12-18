@@ -230,7 +230,13 @@ export function createPanel(ctx, options = {}) {
       }
     }
     const route = url.pathname.slice("/api".length);
-    const result = await api.handle(method === "HEAD" ? "GET" : method, route, query, body);
+    const gone = new AbortController();
+    res.once("close", () => {
+      if (!res.writableEnded) gone.abort();
+    });
+    const result = await api.handle(method === "HEAD" ? "GET" : method, route, query, body, {
+      signal: gone.signal,
+    });
     if (result.text !== undefined) {
       send(
         res,
@@ -261,6 +267,12 @@ export function createPanel(ctx, options = {}) {
     const origin = req.headers.origin;
     if (origin !== undefined && (isApi || req.method === "POST") && origin !== state.origin) {
       throw httpError(403, "unexpected origin");
+    }
+    if (isApi) {
+      const site = String(req.headers["sec-fetch-site"] ?? "").toLowerCase();
+      if (site === "cross-site" || (site === "same-site" && origin !== state.origin)) {
+        throw httpError(403, "request from another site");
+      }
     }
     if (req.method !== "GET" && req.method !== "HEAD" && req.method !== "POST") {
       res.setHeader("Allow", "GET, HEAD, POST");

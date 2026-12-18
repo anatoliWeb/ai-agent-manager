@@ -470,5 +470,24 @@
   "advisor.applyFailed": "Зміна не вдалася.",
   "advisor.detail": "Подробиці",
   "advisor.notRestored": "Попередні налаштування не вдалося відновити. Перевірте резервну копію.",
-  "advisor.nothingChanged": "Нічого не змінено."
+  "advisor.nothingChanged": "Нічого не змінено.",
+
+  "analytics.noChartData": "для цієї вибірки значень не передано",
+  "state.closed": "без недавніх збоїв",
+  "state.open": "на паузі після збоїв",
+  "state.half-open": "перевіряється",
+
+  "advisor.ai.checking": "Запит до OpenCode про доступні моделі. Це може тривати певний час.",
+
+  "advisor.ai.chooseModel": "Оберіть модель",
+
+  "setting.advisor.projectProviders": "Радник може використовувати провайдерів із файлів OpenCode проєкту",
+
+  "advisor.code.advisor-unsafe": "Радника зупинено, бо не вдалося підтвердити, що він працює без інструментів. Моделі нічого не надіслано, нічого не змінено.",
+  "advisor.code.environment-unavailable": "Не вдалося прочитати конфігурацію OpenCode, тому радника не запущено. Спробуйте за мить ще раз.",
+  "advisor.code.config-too-large": "Конфігурація радника має {size} байт, що більше за ліміт {limit}. Зменште кількість провайдерів, які йдуть із файлів OpenCode проєкту.",
+  "advisor.session.deleted": "Сесію OpenCode цього запуску видалено.",
+  "advisor.session.notDeleted": "Сесію OpenCode {id} цього запуску не вдалося видалити{reason}. Видалити її вручну можна командою:",
+  "advisor.session.noId": "Сесію OpenCode цього запуску не вдалося видалити{reason}. Її id невідомий; знайдіть її командою opencode session list.",
+  "advisor.environment.projectProviders": "Для цього запуску дозволено провайдерів із файлів OpenCode проєкту."
 }

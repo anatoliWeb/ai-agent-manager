@@ -480,13 +480,13 @@ export function createApi(ctx, options = {}) {
     );
   }
 
-  async function handle(method, route, query, body) {
+  async function handle(method, route, query, body, context = {}) {
     const found = findHandler(method, route);
     if (!found) {
       return routeKnown(route) ? failure(405, "method not allowed") : failure(404, "not found");
     }
     try {
-      return await found.handler(body, query, found.params);
+      return await found.handler(body, query, found.params, context);
     } catch (error) {
       if (error.status) return failure(error.status, scrub(error.message), error.extra);
       return failure(500, scrub(error.message));

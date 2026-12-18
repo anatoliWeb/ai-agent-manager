@@ -3,6 +3,7 @@ import {
   add,
   dataTable,
   facts,
+  label,
   fill,
   h,
   mono,
@@ -14,7 +15,7 @@ import {
 } from "../dom.js";
 import { t } from "../i18n.js";
 
-function profileText(profile) {
+export function profileText(profile) {
   const parts = [profile.configured];
   if (profile.effective && profile.effective !== profile.configured) {
     parts.push(t("dashboard.effective", { name: profile.effective }));
@@ -65,7 +66,7 @@ function providersTable(overview, opencode) {
     rows: overview.providers.map((provider) => [
       provider.key,
       mono(provider.opencode),
-      `${provider.status}, ${state(provider)}`,
+      `${label("state", provider.status)}, ${state(provider)}`,
       yesNo(provider.allowed),
       yesNo(provider.enabled),
       !opencode

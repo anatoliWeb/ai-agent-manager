@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { resolveSettings } from "../context.mjs";
 import { describeSession } from "../cli/inspect.mjs";
 import { readSlots } from "../slots.mjs";
@@ -31,6 +32,26 @@ function integerIn(value, name, min, max) {
 function modelId(item) {
   if (typeof item === "string") return item;
   return item.id ?? item.model ?? (item.provider ? `${item.provider}/${item.name}` : undefined);
+}
+
+const SESSION_ID = /^ses_[A-Za-z0-9]{8,64}$/;
+
+export function normalizeSession(session) {
+  if (!session || typeof session !== "object") return undefined;
+  const out = { deleted: session.deleted === true };
+  if (SESSION_ID.test(String(session.id ?? ""))) out.id = session.id;
+  if (typeof session.reason === "string" && session.reason !== "") {
+    out.reason = session.reason.replace(/\s+/g, " ").slice(0, 200);
+  }
+  return out;
+}
+
+function withSession(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body) || !("session" in body)) return body;
+  const session = normalizeSession(body.session);
+  const rest = { ...body };
+  delete rest.session;
+  return session ? { ...rest, session } : rest;
 }
 
 export function backupNames(value) {
@@ -68,6 +89,8 @@ export function createAdvisorRoutes({
   const cache = {};
   let modelCache = null;
   let modelRun = null;
+  let modelsCache = null;
+  let modelsFlight = null;
   let running = false;
 
   async function fn(name) {
@@ -132,11 +155,11 @@ export function createAdvisorRoutes({
       return failure(
         statusForCode(result.code),
         scrub(result.error ?? "request refused"),
-        scrubDeep(backupNames(rest)),
+        scrubDeep(backupNames(withSession(rest))),
       );
     }
     const body = Array.isArray(result) ? { items: result } : result;
-    return reply(200, scrubDeep(backupNames({ ok: true, ...body, ...extra })));
+    return reply(200, scrubDeep(backupNames(withSession({ ok: true, ...body, ...extra }))));
   }
 
   function period(query) {
@@ -196,11 +219,48 @@ export function createAdvisorRoutes({
     return fromModule(result, { activeAgents: await activeInfo(), envOverride: variable });
   }
 
-  async function models() {
+  function startModelsFlight() {
+    const controller = new AbortController();
+    const { signal } = controller;
+    const flight = { controller, waiters: 0, settled: false };
+    flight.promise = (async () => {
+      try {
+        const advisor = await fn("advisor");
+        const result = await advisor.allowedAdvisorModels(ctx, {
+          ...advisorDeps(),
+          signal,
+          spawnFn: (command, args, options) => spawn(command, args, { ...options, signal }),
+        });
+        if (!signal.aborted) modelsCache = { at: deps.now(), result };
+        return result;
+      } finally {
+        flight.settled = true;
+        modelsFlight = null;
+      }
+    })();
+    return flight;
+  }
+
+  async function sharedModels(clientSignal) {
+    if (modelsCache && deps.now() - modelsCache.at < MODELS_CACHE_MS) return modelsCache.result;
+    const flight = (modelsFlight ??= startModelsFlight());
+    flight.waiters += 1;
+    const leave = () => {
+      flight.waiters -= 1;
+      if (flight.waiters === 0 && !flight.settled) flight.controller.abort();
+    };
+    clientSignal?.addEventListener("abort", leave, { once: true });
+    try {
+      return await flight.promise;
+    } finally {
+      if (!clientSignal?.aborted) clientSignal?.removeEventListener("abort", leave);
+      if (!clientSignal?.aborted) flight.waiters -= 1;
+    }
+  }
+
+  async function models(_body, _query, _params, context = {}) {
     requireAdvisor();
-    await ensureModels();
-    const advisor = await fn("advisor");
-    const result = await advisor.allowedAdvisorModels(ctx, advisorDeps());
+    const result = await sharedModels(context.signal);
     const stored = resolveSettings(ctx).settings.advisor?.model ?? "";
     if (result?.ok === false && result.code !== "models-unavailable") return fromModule(result);
     const listed = result?.ok === false ? [] : normalizeModels(result);
