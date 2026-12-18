@@ -3,53 +3,69 @@ import { resolve } from "node:path";
 import { applyConfiguration } from "../apply.mjs";
 import { resolveSettings } from "../context.mjs";
 import { checkVersionGate } from "../doctor.mjs";
+import { translator } from "../i18n/index.mjs";
+import { english, known } from "../i18n/localized.mjs";
 import { parsePositiveInt } from "./args.mjs";
+import { failure, localizeParseError } from "./format.mjs";
 
 export const EXIT_BY_STATUS = { done: 0, paused: 3, failed: 1, stopped: 4 };
 
-const usageError = (message) => ({
+const gateFailure = (t, gate) => ({
   code: 2,
-  data: { ok: false, error: message },
-  lines: [`error: ${message}`],
+  data: { ok: false, error: gate.message },
+  lines: [`error: ${gate.render(t)}`],
 });
 
-export function formatRunResult(result) {
+const parseFailure = (t, message) => ({
+  code: 2,
+  data: { ok: false, error: message },
+  lines: [`error: ${localizeParseError(t, message)}`],
+});
+
+export function formatRunResult(result, t = english) {
   const switches = Array.isArray(result.switches) ? result.switches.length : (result.switches ?? 0);
-  const lines = [`result: ${result.status}`];
-  if (result.sessionId) lines.push(`session: ${result.sessionId}`);
-  if (result.effectiveProfile) lines.push(`effective profile: ${result.effectiveProfile}`);
-  lines.push(`switches: ${switches}`);
-  if (result.message) lines.push(result.message);
+  const lines = [t("run.result", { status: result.status })];
+  if (result.sessionId) lines.push(t("run.session", { id: result.sessionId }));
+  if (result.effectiveProfile) {
+    lines.push(t("common.profile.effective", { name: result.effectiveProfile }));
+  }
+  lines.push(t("run.switches", { count: switches }));
+  if (result.message) lines.push(result.render ? result.render(t) : known(t, result.message));
   return lines;
 }
 
-function toExit(result) {
-  return { code: EXIT_BY_STATUS[result.status] ?? 1, data: result, lines: formatRunResult(result) };
+function toExit(result, t) {
+  return {
+    code: EXIT_BY_STATUS[result.status] ?? 1,
+    data: result,
+    lines: formatRunResult(result, t),
+  };
 }
 
 function readPrompt({ flags, rest }) {
   const words = rest.join(" ").trim();
   if (flags["prompt-file"]) {
-    if (words) return { error: "give the prompt as words or with --prompt-file, not both" };
+    if (words) return { error: ["run.err.promptBoth"] };
     const path = resolve(flags["prompt-file"]);
-    if (!existsSync(path)) return { error: `prompt file not found: ${flags["prompt-file"]}` };
+    if (!existsSync(path)) {
+      return { error: ["run.err.promptFileMissing", { file: flags["prompt-file"] }] };
+    }
     const text = readFileSync(path, "utf8")
       .replace(/^\uFEFF/, "")
       .trim();
-    return text ? { text, path } : { error: "the prompt file is empty" };
+    return text ? { text, path } : { error: ["run.err.promptFileEmpty"] };
   }
-  return words
-    ? { text: words }
-    : { error: "headless run needs a prompt: words after -- or --prompt-file" };
+  return words ? { text: words } : { error: ["run.err.promptNeeded"] };
 }
 
 export async function runCommand(ctx, parsed, deps) {
+  const t = translator(ctx);
   const { flags, rest, positionals } = parsed;
   if (positionals.length > 0) {
-    return usageError(`unexpected argument "${positionals[0]}"; put the prompt after --`);
+    return failure(t, "run.err.unexpectedArg", { arg: positionals[0] });
   }
   const stall = parsePositiveInt(flags["stall-seconds"], "stall-seconds");
-  if (stall.error) return usageError(stall.error);
+  if (stall.error) return parseFailure(t, stall.error);
   const escalate = flags.escalate
     ? flags.escalate
         .split(",")
@@ -58,7 +74,7 @@ export async function runCommand(ctx, parsed, deps) {
     : [];
 
   if (flags.interactive && (flags.supervised || flags.headless)) {
-    return usageError("--interactive cannot be combined with --supervised or --headless");
+    return failure(t, "run.err.interactiveConflict");
   }
   const { settings } = resolveSettings(ctx);
   const supervised = flags.interactive
@@ -66,19 +82,15 @@ export async function runCommand(ctx, parsed, deps) {
     : Boolean(flags.supervised || flags.headless || settings.mode === "supervised");
 
   if (!supervised) {
-    if (flags["prompt-file"]) {
-      return usageError(
-        "--prompt-file needs supervised mode (AI_AGENT_MODE=supervised or --supervised)",
-      );
-    }
+    if (flags["prompt-file"]) return failure(t, "run.err.promptFileNeedsSupervised");
     const gate = checkVersionGate(ctx, { live: false, deps });
-    if (!gate.ok) return usageError(gate.message);
+    if (!gate.ok) return gateFailure(t, gate);
     const applied = await applyConfiguration(ctx, { escalate, writeRoot: false });
     if (!applied.ok) {
       return {
         code: 1,
         data: { ok: false, errors: applied.errors },
-        lines: applied.errors.map((message) => `error: ${message}`),
+        lines: applied.errors.map((message) => `error: ${known(t, message)}`),
       };
     }
     const supervisor = await deps.loadSupervisor();
@@ -94,7 +106,7 @@ export async function runCommand(ctx, parsed, deps) {
   }
 
   const prompt = readPrompt({ flags, rest });
-  if (prompt.error) return usageError(prompt.error);
+  if (prompt.error) return failure(t, ...prompt.error);
   const supervisor = await deps.loadSupervisor();
   const result = await supervisor.runSupervised(ctx, {
     role: flags.role,
@@ -107,37 +119,40 @@ export async function runCommand(ctx, parsed, deps) {
     io: deps.io,
     stallSeconds: stall.value,
   });
-  return toExit(result);
+  return toExit(result, t);
 }
 
 export async function resumeCommand(ctx, parsed, deps) {
+  const t = translator(ctx);
   const stall = parsePositiveInt(parsed.flags["stall-seconds"], "stall-seconds");
-  if (stall.error) return usageError(stall.error);
+  if (stall.error) return parseFailure(t, stall.error);
   const { settings } = resolveSettings(ctx);
   if (!parsed.flags.supervised && settings.mode !== "supervised") {
-    return usageError("resume needs supervised mode (AI_AGENT_MODE=supervised or --supervised)");
+    return failure(t, "run.err.resumeNeedsSupervised");
   }
   const supervisor = await deps.loadSupervisor();
   const result = await supervisor.resumeSession(ctx, { io: deps.io, stallSeconds: stall.value });
-  return toExit(result);
+  return toExit(result, t);
 }
 
 export async function markCommand(ctx, parsed, deps) {
+  const t = translator(ctx);
   const [id] = parsed.positionals;
-  if (!id) return usageError("mark needs a step id");
+  if (!id) return failure(t, "run.err.markNeedsId");
   const supervisor = await deps.loadSupervisor();
   await supervisor.markStep(ctx, id, parsed.flags.note);
-  return { code: 0, data: { id, marked: true }, lines: [`marked: ${id}`] };
+  return { code: 0, data: { id, marked: true }, lines: [t("run.marked", { id })] };
 }
 
 export async function markedCommand(ctx, parsed, deps) {
+  const t = translator(ctx);
   const [id] = parsed.positionals;
-  if (!id) return usageError("marked needs a step id");
+  if (!id) return failure(t, "run.err.markedNeedsId");
   const supervisor = await deps.loadSupervisor();
   const marked = Boolean(await supervisor.isMarked(ctx, id));
   return {
     code: marked ? 0 : 1,
     data: { id, marked },
-    lines: [marked ? `marked: ${id}` : `not marked: ${id}`],
+    lines: [t(marked ? "run.marked" : "run.notMarked", { id })],
   };
 }

@@ -11,8 +11,11 @@ import { classifyError } from "./classify.mjs";
 import { detectVersion } from "./doctor.mjs";
 import { canSwitch, newTask, noteProviderFailure, noteSwitch, providerStatus } from "./health.mjs";
 import { buildInvocation, resolveLauncher, withForwardedSettings } from "./opencode.mjs";
+import { currentTaskId } from "./outcomes.mjs";
 import { recordUsage } from "./stats.mjs";
 import { providerKeyFor, recordProviderFailure, recordProviderSuccess } from "./record.mjs";
+import { translator } from "./i18n/index.mjs";
+import { known, localized, withRender } from "./i18n/localized.mjs";
 import { redact } from "./redact.mjs";
 import { startServer } from "./server.mjs";
 import { logEvent, readSession, readState, updateSession } from "./state.mjs";
@@ -324,32 +327,48 @@ async function driveAttempt({
 }
 
 function result(status, extra = {}) {
-  return { status, sessionId: null, effectiveProfile: null, switches: [], message: "", ...extra };
+  const { render, ...fields } = extra;
+  return withRender(
+    { status, sessionId: null, effectiveProfile: null, switches: [], message: "", ...fields },
+    render,
+  );
 }
+
+function said(key, params) {
+  const phrase = localized(key, params);
+  return { message: phrase.text, render: phrase.render };
+}
+
+const launcherFailure = (reason) => ({
+  message: reason,
+  render: (t) => known(t, reason),
+});
 
 async function supervise(ctx, opts) {
   const io = opts.io ?? silentIo;
   const sleepFn = opts.sleep ?? sleep;
+  const t = translator(ctx);
   const { registry, settings } = loadAll(ctx);
   const role = opts.role ?? registry.agents.roleDefaults.primaryRole;
   if (!registry.agents.agents[role]?.active) {
-    return result("failed", { message: `role "${role}" is not an active role` });
+    return result("failed", said("run.msg.roleInactive", { role }));
   }
   const launcher = resolveLauncher(settings, ctx.env);
-  if (!launcher.ok) return result("failed", { message: launcher.reason });
+  if (!launcher.ok) return result("failed", launcherFailure(launcher.reason));
   const picked = resolveAdapter({
     version: detectVersion(ctx, launcher),
     override: opts.adapter ?? settings.openCode.adapter ?? "",
   });
   if (!picked.ok) return result("failed", { message: picked.reason });
   const adapter = picked.adapter;
-  if (picked.warning) io.out(`[ai-agent] ${picked.warning}`);
+  if (picked.warning) io.out(`[ai-agent] ${known(t, picked.warning)}`);
   const stallMs = (opts.stallSeconds ?? settings.openCode.stallSeconds ?? 300) * 1000;
   const toolStallMs = Math.max(stallMs, (settings.openCode.toolStallSeconds ?? 1800) * 1000);
   const task =
     opts.task && typeof opts.task === "object"
       ? opts.task
       : newTask(safeId(opts.taskId ?? opts.task ?? `task-${ctx.now()}`), ctx.now());
+  const taskGiven = opts.taskGiven ?? Boolean(opts.task || opts.taskId);
   const startHead = (await gitLines(ctx.root, ["rev-parse", "HEAD"]))[0] ?? null;
   const claim = await updateSession(ctx, (s) => {
     const sameOs = !s.os || s.os === process.platform;
@@ -370,12 +389,13 @@ async function supervise(ctx, opts) {
     s.os = process.platform;
     s.agent = role;
     s.task = task.id;
+    s.taskGiven = taskGiven;
     return { ok: true };
   });
   if (!claim.ok) {
     return result("failed", {
       sessionId: opts.sessionId ?? null,
-      message: `another run is active (pid ${claim.pid}); wait for it or stop it first`,
+      ...said("run.msg.anotherRun", { pid: claim.pid }),
     });
   }
   const control = { stopping: false };
@@ -414,7 +434,12 @@ async function supervise(ctx, opts) {
           s.status = "failed";
           s.reason = "configuration invalid";
         });
-        return result("failed", { message: `configuration invalid: ${applied.errors.join("; ")}` });
+        return result(
+          "failed",
+          said("run.msg.configInvalid", {
+            errors: (tr) => applied.errors.map((message) => known(tr, message)).join("; "),
+          }),
+        );
       }
       const resolution = applied.resolution;
       const entry = resolution.roles[role];
@@ -428,7 +453,7 @@ async function supervise(ctx, opts) {
           sessionId,
           effectiveProfile: resolution.effectiveProfile,
           switches,
-          message: `paused: no allowed provider is available (${reason ?? "all providers down"}). Run "ai-agent resume" after the cooldown or after you fix the login.`,
+          ...said("run.msg.paused", { reason: reason ?? ((tr) => tr("run.allDown")) }),
         });
       }
       if (previousModel && previousModel !== entry.model) {
@@ -441,15 +466,19 @@ async function supervise(ctx, opts) {
           reason,
           task: task.id,
         });
+        const switchedAt = ctx.now();
         await recordUsage(ctx, {
+          id: sessionId ? `s:${sessionId}:${switchedAt}` : undefined,
+          at: switchedAt,
           kind: "switch",
+          task: taskGiven ? task.id : currentTaskId(ctx),
           session: sessionId,
           agent: role,
           from: previousModel,
           to: entry.model,
           reason,
         });
-        io.out(`[ai-agent] switch ${previousModel} -> ${entry.model} (${reason})`);
+        io.out(t("run.log.switch", { from: previousModel, to: entry.model, reason }));
       }
       await updateSession(ctx, (s) => {
         s.status = "running";
@@ -460,17 +489,24 @@ async function supervise(ctx, opts) {
         s.currentModel = entry.model;
         s.reason = reason;
         s.task = task.id;
+        s.taskGiven = taskGiven;
         if (opts.cycle) s.cycle = safeId(opts.cycle);
         if (opts.promptFile) s.promptFile = opts.promptFile;
       });
       io.out(
-        `[ai-agent] ${role} -> ${entry.model}${entry.variant ? ` (${entry.variant})` : ""}, profile ${resolution.configuredProfile}/${resolution.effectiveProfile}`,
+        t("run.log.assignment", {
+          role,
+          model: entry.model,
+          variant: entry.variant ? ` (${entry.variant})` : "",
+          configured: resolution.configuredProfile,
+          effective: resolution.effectiveProfile,
+        }),
       );
 
       const hash = overlayHash(ctx);
       if (server && serverOverlay !== hash) await stopServer();
       if (!server) {
-        io.out("[ai-agent] starting OpenCode server");
+        io.out(t("run.log.serverStart"));
         server = await startServer(launcher, {
           cwd: ctx.root,
           env: ctx.env,
@@ -485,7 +521,7 @@ async function supervise(ctx, opts) {
         await updateSession(ctx, (s) => {
           s.status = "stopped";
         });
-        return result("stopped", { sessionId, switches, message: "stopped by the user" });
+        return result("stopped", { sessionId, switches, ...said("run.msg.stopped") });
       }
       const text =
         round === 0 && !opts.resumed
@@ -499,7 +535,7 @@ async function supervise(ctx, opts) {
                 existsSync(join(ctx.root, name)),
               ),
             });
-      if (!text) return result("failed", { message: "empty prompt" });
+      if (!text) return result("failed", said("run.msg.emptyPrompt"));
 
       const outcome = await driveAttempt({
         server,
@@ -540,7 +576,7 @@ async function supervise(ctx, opts) {
           sessionId,
           effectiveProfile: state.effectiveProfile,
           switches,
-          message: "done",
+          ...said("run.done"),
         });
       }
 
@@ -549,7 +585,7 @@ async function supervise(ctx, opts) {
           s.status = "stopped";
           s.reason = "stopped by the user";
         });
-        return result("stopped", { sessionId, switches, message: "stopped by the user" });
+        return result("stopped", { sessionId, switches, ...said("run.msg.stopped") });
       }
 
       const failedModel = outcome.model ?? {
@@ -557,26 +593,29 @@ async function supervise(ctx, opts) {
         modelID: entry.model.split("/").slice(1).join("/"),
       };
       const NOT_PROVIDER = {
-        "permission-stuck": "a permission request could not be rejected",
-        "tool-stalled": `a tool did not finish within ${Math.round(toolStallMs / 1000)}s`,
-        "server-lost": `OpenCode server lost ${outcome.detail ?? ""}`.trim(),
+        "permission-stuck": localized("run.cause.permissionStuck"),
+        "tool-stalled": localized("run.cause.toolStalled", {
+          seconds: Math.round(toolStallMs / 1000),
+        }),
+        "server-lost": localized("run.cause.serverLost", { detail: outcome.detail ?? "" }),
       };
+      const cause = NOT_PROVIDER[outcome.kind];
+      const notProvider = cause
+        ? localized("run.cause.notProvider", { message: (tr) => cause.render(tr).trim() })
+        : null;
+      const unattributed =
+        !notProvider && outcome.unattributed
+          ? localized("run.cause.subagentUnknown", { class: outcome.classification.class })
+          : null;
       const classification =
         outcome.kind === "stalled"
           ? { class: "timeout", scope: "provider", message: "no events from the model (stalled)" }
-          : NOT_PROVIDER[outcome.kind]
-            ? {
-                class: "unknown",
-                scope: "none",
-                message: `${NOT_PROVIDER[outcome.kind]} (not a provider fault)`,
-              }
-            : outcome.unattributed
-              ? {
-                  class: "unknown",
-                  scope: "none",
-                  message: `a subagent failed and its model is unknown (${outcome.classification.class}); no provider was charged`,
-                }
+          : notProvider
+            ? { class: "unknown", scope: "none", message: notProvider.text }
+            : unattributed
+              ? { class: "unknown", scope: "none", message: unattributed.text }
               : outcome.classification;
+      const describeCause = (notProvider ?? unattributed)?.render ?? (() => classification.message);
       reason = `${classification.class}${classification.status ? ` ${classification.status}` : ""}${outcome.child ? " (subagent)" : ""}`;
       previousModel = `${failedModel.providerID}/${failedModel.modelID}`;
       await updateSession(ctx, (s) => {
@@ -596,7 +635,10 @@ async function supervise(ctx, opts) {
         return result("failed", {
           sessionId,
           switches,
-          message: `${classification.class}: ${classification.message} (not a provider fault; health unchanged)`,
+          ...said("run.msg.notProviderFault", {
+            class: classification.class,
+            message: describeCause,
+          }),
         });
       }
 
@@ -618,7 +660,12 @@ async function supervise(ctx, opts) {
         sameRetries += 1;
         const wait = Math.min(30000, 1000 * 2 ** sameRetries);
         io.out(
-          `[ai-agent] ${reason}; retry ${sameRetries}/${settings.maxRetries} in ${wait / 1000}s`,
+          t("run.log.retry", {
+            reason,
+            attempt: sameRetries,
+            max: settings.maxRetries,
+            seconds: wait / 1000,
+          }),
         );
         await sleepFn(wait);
         previousModel = null;
@@ -641,7 +688,7 @@ async function supervise(ctx, opts) {
         return result("paused", {
           sessionId,
           switches,
-          message: `paused: ${reason} again after the provider was excluded for this task (no loop)`,
+          ...said("run.msg.pausedAgain", { reason }),
         });
       }
       if (providerKey && classification.scope === "provider")
@@ -653,7 +700,7 @@ async function supervise(ctx, opts) {
         return result("failed", {
           sessionId,
           switches,
-          message: `${reason}; automatic fallback is off (AI_AUTO_FALLBACK=false)`,
+          ...said("run.msg.fallbackOff", { reason }),
         });
       }
       if (!canSwitch(task, settings)) {
@@ -663,7 +710,7 @@ async function supervise(ctx, opts) {
         return result("paused", {
           sessionId,
           switches,
-          message: `paused: switch limit reached (${settings.maxRetries}) after ${reason}`,
+          ...said("run.msg.switchLimit", { max: settings.maxRetries, reason }),
         });
       }
     }
@@ -684,24 +731,24 @@ async function supervise(ctx, opts) {
 export async function runSupervised(ctx, opts = {}) {
   let prompt = opts.prompt;
   if (!prompt && opts.promptFile) prompt = readFileSync(opts.promptFile, "utf8");
-  if (!prompt && !opts.sessionId) return result("failed", { message: "empty prompt" });
+  if (!prompt && !opts.sessionId) return result("failed", said("run.msg.emptyPrompt"));
   return supervise(ctx, { ...opts, prompt: prompt ?? null });
 }
 
 export async function resumeSession(ctx, opts = {}) {
   const session = readSession(ctx);
-  if (!session) return result("failed", { message: "no session record: nothing to resume" });
+  if (!session) return result("failed", said("run.msg.noSession"));
   const sameOs = !session.os || session.os === process.platform;
   if (session.status === "running" && session.pid && sameOs && processAlive(session.pid)) {
     return result("failed", {
       sessionId: session.sessionId,
-      message: `another run is active (pid ${session.pid})`,
+      ...said("run.msg.anotherRunShort", { pid: session.pid }),
     });
   }
   if (session.status === "done") {
     return result("done", {
       sessionId: session.sessionId,
-      message: "the last run is already done",
+      ...said("run.msg.alreadyDone"),
     });
   }
   if (!session.sessionId) {
@@ -712,10 +759,11 @@ export async function resumeSession(ctx, opts = {}) {
         prompt: readFileSync(session.promptFile, "utf8"),
         promptFile: session.promptFile,
         taskId: session.task ?? undefined,
+        taskGiven: session.taskGiven === true,
         keepRecord: true,
       });
     }
-    return result("failed", { message: "the record has no session id and no prompt file" });
+    return result("failed", said("run.msg.noPromptFile"));
   }
   return supervise(ctx, {
     ...opts,
@@ -724,23 +772,26 @@ export async function resumeSession(ctx, opts = {}) {
     resumed: true,
     reason: session.reason ?? "interrupted",
     taskId: session.task ?? undefined,
+    taskGiven: session.taskGiven === true,
   });
 }
 
 export async function interactiveRun(ctx, { role, args = [], escalate = [], io = silentIo } = {}) {
+  const t = translator(ctx);
   const { registry, settings } = loadAll(ctx);
   const applied = await applyConfiguration(ctx, { escalate, writeRoot: false });
   if (!applied.ok) {
-    io.err(`registry invalid: ${applied.errors.join("; ")}`);
+    const errors = applied.errors.map((message) => known(t, message)).join("; ");
+    io.err(t("run.interactive.invalidRegistry", { errors }));
     return 2;
   }
   if (applied.resolution.paused) {
-    io.err('no allowed provider is available; see "ai-agent status"');
+    io.err(t("run.interactive.noProvider"));
     return 3;
   }
   const launcher = resolveLauncher(settings, ctx.env);
   if (!launcher.ok) {
-    io.err(launcher.reason);
+    io.err(known(t, launcher.reason));
     return 2;
   }
   const agent = role ?? registry.agents.roleDefaults.primaryRole;

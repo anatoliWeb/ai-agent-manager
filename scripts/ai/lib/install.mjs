@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { applyConfiguration } from "./apply.mjs";
 import { checkVersionGate } from "./doctor.mjs";
 import { ensureDir, writeFileAtomic } from "./fsutil.mjs";
+import { BOOTSTRAP_PATH, LOCK_PATH, gitModeOf, plain, readLock } from "./install-from.mjs";
 import { isManaged, removeManaged } from "./render.mjs";
 
 export const GITIGNORE_START = "# >>> ai-agent-manager (managed)";
@@ -17,30 +18,63 @@ export const GITIGNORE_ENTRIES = [
   ".opencode/bun.lock*",
   ".opencode/.gitignore",
 ];
+export const PINNED_ENTRIES = ["scripts/ai/", ".opencode/plugins/ai-agent-manager.js"];
+const PREPARE_SCRIPT = "ai:prepare";
+export const PACKAGE_SCRIPTS = {
+  "ai-agent": "node scripts/ai/ai-agent.mjs",
+  [PREPARE_SCRIPT]: `node ${BOOTSTRAP_PATH}`,
+};
+export const LEFTOVER_KEYS = {
+  ".opencode/local.json": "install.leftover.local",
+  ".opencode/runtime/": "install.leftover.runtime",
+  "scripts/ai/": "install.leftover.engine",
+};
 
-const RUNTIME_FILES = [
+function currentLock(ctx) {
+  try {
+    return readLock(ctx.root);
+  } catch {
+    return null;
+  }
+}
+
+export function gitignoreEntries(ctx) {
+  const lock = currentLock(ctx);
+  if (gitModeOf(lock) !== "pinned") return GITIGNORE_ENTRIES;
+  return [
+    ...GITIGNORE_ENTRIES,
+    ...PINNED_ENTRIES,
+    ...(lock.withTests ? ["tests/ai/"] : []),
+    ...(isManaged(ctx.paths.rootConfig) === true ? ["/opencode.jsonc"] : []),
+  ];
+}
+
+export const RUNTIME_FILES = [
   "state.json",
   "session.json",
   "log.jsonl",
   "log.jsonl.1",
   "opencode-version.json",
+  "web.json",
+  "web-error.json",
   "state.lock",
   "state.lock.session",
-  ...["slots.json", "leases.json", "stats.jsonl"].flatMap((name) => [
-    name,
-    `${name}.lock`,
-    `${name}.lock.session`,
-  ]),
+  ...["slots.json", "leases.json", "stats.jsonl", "outcomes.jsonl", "task-current.json"].flatMap(
+    (name) => [name, `${name}.lock`, `${name}.lock.session`],
+  ),
+  "stats.jsonl.1",
+  "outcomes.jsonl.1",
 ];
+export const RUNTIME_DIRS = ["advisor"];
 
 const BLOCK_PATTERN =
   /^# >>> ai-agent-manager \(managed\)[^\r\n]*\r?\n[\s\S]*?^# <<< ai-agent-manager[^\r\n]*/m;
 const REMOVE_PATTERN =
   /(?:\r?\n)?^# >>> ai-agent-manager \(managed\)[^\r\n]*\r?\n[\s\S]*?^# <<< ai-agent-manager[^\r\n]*(?:\r?\n)?/m;
 
-export function planGitignore(text, exists = true) {
+export function planGitignore(text, exists = true, entries = GITIGNORE_ENTRIES) {
   const eol = text.includes("\r\n") ? "\r\n" : "\n";
-  const block = [GITIGNORE_START, ...GITIGNORE_ENTRIES, GITIGNORE_END].join(eol);
+  const block = [GITIGNORE_START, ...entries, GITIGNORE_END].join(eol);
   if (BLOCK_PATTERN.test(text)) {
     const next = text.replace(BLOCK_PATTERN, () => block);
     return { action: next === text ? "unchanged" : "updated", text: next };
@@ -59,31 +93,98 @@ export function removeGitignoreBlock(text) {
   return { removed: true, text: text.replace(REMOVE_PATTERN, "") };
 }
 
-function ensureGitignore(ctx) {
+const withDetail = (key, params = {}) => ({
+  detail: plain(key, params),
+  detailKey: key,
+  detailParams: params,
+});
+
+export function ensureGitignoreBlock(ctx) {
   const path = join(ctx.root, ".gitignore");
   const exists = existsSync(path);
   const plan = planGitignore(
     exists ? readFileSync(path, "utf8").replace(/^\uFEFF/, "") : "",
     exists,
+    gitignoreEntries(ctx),
   );
   if (plan.action === "created" || plan.action === "updated") writeFileAtomic(path, plan.text);
-  return { target: ".gitignore managed block", action: plan.action, detail: plan.reason ?? "" };
+  return {
+    target: ".gitignore managed block",
+    action: plan.action,
+    ...(plan.reason ? withDetail("install.detail.markerStart") : { detail: "" }),
+  };
 }
 
-function ensurePackageScript(ctx) {
+export const GITATTRIBUTES_ENTRIES = [`${BOOTSTRAP_PATH} text eol=lf`, `${LOCK_PATH} text eol=lf`];
+
+export function ensureGitattributesBlock(ctx) {
+  if (!currentLock(ctx)?.files[BOOTSTRAP_PATH]) return null;
+  const path = join(ctx.root, ".gitattributes");
+  const exists = existsSync(path);
+  const plan = planGitignore(
+    exists ? readFileSync(path, "utf8").replace(/^\uFEFF/, "") : "",
+    exists,
+    GITATTRIBUTES_ENTRIES,
+  );
+  if (plan.action === "created" || plan.action === "updated") writeFileAtomic(path, plan.text);
+  return {
+    target: ".gitattributes managed block",
+    action: plan.action,
+    ...(plan.reason ? withDetail("install.detail.markerStart") : { detail: "" }),
+  };
+}
+
+export function hasGitattributesBlock(ctx) {
+  const path = join(ctx.root, ".gitattributes");
+  return existsSync(path) && BLOCK_PATTERN.test(readFileSync(path, "utf8"));
+}
+
+export function removeGitattributesBlock(ctx) {
+  const path = join(ctx.root, ".gitattributes");
+  if (!hasGitattributesBlock(ctx)) return false;
+  const result = removeGitignoreBlock(readFileSync(path, "utf8"));
+  if (result.text.trim() === "") rmSync(path, { force: true });
+  else writeFileAtomic(path, result.text);
+  return true;
+}
+
+export function ensurePackageScripts(ctx) {
   const path = join(ctx.root, "package.json");
-  const target = "package.json script ai-agent";
-  if (!existsSync(path)) return { target, action: "skipped", detail: "no package.json" };
+  const wanted = [["ai-agent", "node scripts/ai/ai-agent.mjs"]];
+  if (gitModeOf(currentLock(ctx)) === "pinned") {
+    wanted.push([PREPARE_SCRIPT, `node ${BOOTSTRAP_PATH}`]);
+  }
+  const target = (name) => `package.json script ${name}`;
+  if (!existsSync(path)) {
+    return wanted.map(([name]) => ({
+      target: target(name),
+      action: "skipped",
+      ...withDetail("install.detail.noPackage"),
+    }));
+  }
   const text = readFileSync(path, "utf8").replace(/^\uFEFF/, "");
   const pkg = JSON.parse(text);
-  if (pkg.scripts?.["ai-agent"] !== undefined) {
-    return { target, action: "unchanged", detail: "script already defined" };
+  const actions = [];
+  let changed = false;
+  for (const [name, command] of wanted) {
+    if (pkg.scripts?.[name] !== undefined) {
+      actions.push({
+        target: target(name),
+        action: "unchanged",
+        ...withDetail("install.detail.scriptDefined"),
+      });
+    } else {
+      pkg.scripts = { ...pkg.scripts, [name]: command };
+      changed = true;
+      actions.push({ target: target(name), action: "created", detail: "" });
+    }
   }
-  pkg.scripts = { ...pkg.scripts, "ai-agent": "node scripts/ai/ai-agent.mjs" };
-  const indent = /\n([ \t]+)"/.exec(text)?.[1] ?? "  ";
-  const eol = text.includes("\r\n") ? "\r\n" : "\n";
-  writeFileAtomic(path, `${JSON.stringify(pkg, null, indent).replace(/\n/g, eol)}${eol}`);
-  return { target, action: "created", detail: "" };
+  if (changed) {
+    const indent = /\n([ \t]+)"/.exec(text)?.[1] ?? "  ";
+    const eol = text.includes("\r\n") ? "\r\n" : "\n";
+    writeFileAtomic(path, `${JSON.stringify(pkg, null, indent).replace(/\n/g, eol)}${eol}`);
+  }
+  return actions;
 }
 
 function describeWrite(target, result, existed) {
@@ -92,7 +193,7 @@ function describeWrite(target, result, existed) {
   return {
     target,
     action: "skipped",
-    detail: `${result.reason}; not overwritten. Merge enabled_providers, small_model and agent.* from .opencode/opencode.jsonc into it by hand (do not copy the generated-file header comment), or move the file and run ai-agent apply`,
+    ...withDetail("install.detail.notOverwritten"),
   };
 }
 
@@ -106,8 +207,9 @@ export async function install(ctx, { force = false, deps } = {}) {
     action: runtimeExisted ? "unchanged" : "created",
     detail: "",
   });
-  actions.push(ensureGitignore(ctx));
-  actions.push(ensurePackageScript(ctx));
+  const gitignore = ensureGitignoreBlock(ctx);
+  const attributes = ensureGitattributesBlock(ctx);
+  actions.push(gitignore, ...(attributes ? [attributes] : []), ...ensurePackageScripts(ctx));
 
   const gate = checkVersionGate(ctx, { force, live: true, deps });
   warnings.push(...gate.warnings);
@@ -127,6 +229,9 @@ export async function install(ctx, { force = false, deps } = {}) {
     describeWrite("opencode.jsonc", applied.root, rootExisted),
   );
   warnings.push(...applied.warnings);
+  if (ensureGitignoreBlock(ctx).action === "updated" && gitignore.action !== "created") {
+    gitignore.action = "updated";
+  }
   return { ok: true, actions, warnings, resolution: applied.resolution };
 }
 
@@ -150,19 +255,26 @@ export function planUninstall(ctx) {
 export function uninstall(ctx, { yes = false } = {}) {
   const plan = planUninstall(ctx);
   const removed = [];
-  const kept = plan.foreign.map((name) => `${name} (no generated marker)`);
+  const kept = plan.foreign.map((name) => plain("install.uninstall.noMarker", { name }));
+  const leftovers = [];
   if (yes) {
     if (plan.overlay && removeManaged(ctx.paths.overlay)) removed.push(".opencode/opencode.jsonc");
     if (plan.root && removeManaged(ctx.paths.rootConfig)) removed.push("opencode.jsonc");
-    let leftovers = existsSync(ctx.paths.local) ? [".opencode/local.json"] : [];
+    if (existsSync(ctx.paths.local)) leftovers.push(".opencode/local.json");
     if (plan.runtime) {
       for (const name of RUNTIME_FILES) rmSync(join(ctx.paths.runtime, name), { force: true });
+      for (const name of RUNTIME_DIRS) {
+        rmSync(join(ctx.paths.runtime, name), { recursive: true, force: true });
+      }
       try {
         rmdirSync(ctx.paths.runtime);
         removed.push(".opencode/runtime/");
       } catch {
-        leftovers = [...leftovers, ".opencode/runtime/ (files the manager did not create)"];
+        leftovers.push(".opencode/runtime/");
       }
+    }
+    if (gitModeOf(currentLock(ctx)) === "pinned" && existsSync(join(ctx.root, "scripts", "ai"))) {
+      leftovers.push("scripts/ai/");
     }
     if (plan.gitignoreBlock && leftovers.length === 0) {
       const path = join(ctx.root, ".gitignore");
@@ -172,8 +284,12 @@ export function uninstall(ctx, { yes = false } = {}) {
         removed.push(".gitignore managed block");
       }
     } else if (plan.gitignoreBlock) {
-      kept.push(`.gitignore managed block (still protects: ${leftovers.join(", ")})`);
+      kept.push(
+        plain("install.uninstall.blockKept", {
+          list: leftovers.map((name) => plain(LEFTOVER_KEYS[name])).join(", "),
+        }),
+      );
     }
   }
-  return { ok: yes, plan, removed, kept };
+  return { ok: yes, plan, removed, kept, leftovers };
 }

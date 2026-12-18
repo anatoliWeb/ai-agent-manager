@@ -1,20 +1,22 @@
-import { existsSync, readFileSync, readdirSync, rmSync, statSync } from "node:fs";
+import { existsSync, readdirSync, rmSync } from "node:fs";
 import { basename, dirname } from "node:path";
-import { runtimeSettings } from "./context.mjs";
-import { appendLine, writeFileAtomic, withLock } from "./fsutil.mjs";
+import { resolveSettings, runtimeSettings } from "./context.mjs";
+import { withLock } from "./fsutil.mjs";
+import { DAY_MS, appendUnique, ledgerSize, pruneLedger, readLedger } from "./ledger.mjs";
 import { redact } from "./redact.mjs";
 
-export const KINDS = ["message", "retry", "error", "switch"];
-export const GROUPS = ["provider", "model", "agent", "project", "session", "day", "kind"];
+export const KINDS = ["message", "retry", "error", "switch", "advisor"];
+export const GROUPS = ["provider", "model", "agent", "project", "session", "day", "kind", "task"];
+export const FILTER_FIELDS = ["project", "agent", "model", "provider", "session", "task"];
 
 const TOKEN_KEYS = ["input", "output", "reasoning", "cacheRead", "cacheWrite"];
-const TEXT_KEYS = ["session", "parentSession", "agent", "provider", "model"];
+const TEXT_KEYS = ["session", "parentSession", "agent", "provider", "model", "task"];
 const SWITCH_KEYS = ["from", "to", "reason"];
 const TEXT_LIMIT = 120;
+const ID_PATTERN = /^[A-Za-z0-9:_.-]{1,200}$/;
+const DISTINCT_LIMIT = 200;
 const AGE_CHECK_INTERVAL_MS = 60_000;
-const DAY_MS = 86_400_000;
-const NEVER_ROTATE = Number.MAX_SAFE_INTEGER;
-const DEFAULT_STATS = { enabled: false, retentionDays: 30, maxMegabytes: 5 };
+const DEFAULT_STATS = { enabled: true, retentionDays: 30, maxMegabytes: 5 };
 
 const lastAgeCheck = new Map();
 
@@ -32,6 +34,7 @@ export function sanitizeRecord(input, { project, now = Date.now() } = {}) {
   if (!input || typeof input !== "object" || !KINDS.includes(input.kind)) return null;
   const at = typeof input.at === "number" && Number.isFinite(input.at) ? input.at : now;
   const record = { kind: input.kind, at };
+  if (typeof input.id === "string" && ID_PATTERN.test(input.id)) record.id = input.id;
   const projectName = text(input.project ?? project);
   if (projectName) record.project = projectName;
   for (const key of TEXT_KEYS) {
@@ -69,58 +72,16 @@ function statsSettings(ctx) {
   return { ...DEFAULT_STATS, ...runtimeSettings(ctx).stats };
 }
 
-function parseLines(content) {
-  const records = [];
-  for (const line of content.split("\n")) {
-    if (!line.trim()) continue;
-    try {
-      const value = JSON.parse(line);
-      if (value && typeof value === "object" && typeof value.at === "number") records.push(value);
-    } catch {
-      // damaged line
-    }
-  }
-  return records;
-}
-
-function readFileText(path) {
-  try {
-    return readFileSync(path, "utf8");
-  } catch {
-    return "";
-  }
-}
-
 export function statsFileSize(ctx) {
-  try {
-    return statSync(ctx.paths.stats).size;
-  } catch {
-    return 0;
-  }
+  return ledgerSize(ctx.paths.stats);
 }
 
 const lockPath = (ctx) => `${ctx.paths.stats}.lock`;
 
-function pruneLocked(ctx, { retentionDays, maxMegabytes }) {
-  const path = ctx.paths.stats;
-  const limit = maxMegabytes * 1024 * 1024;
-  const content = readFileText(path);
-  const total = content.split("\n").filter((line) => line.trim()).length;
-  const cutoff = ctx.now() - retentionDays * DAY_MS;
-  const lines = parseLines(content)
-    .filter((record) => record.at >= cutoff)
-    .map((record) => JSON.stringify(record));
-  let size = lines.reduce((sum, line) => sum + Buffer.byteLength(line) + 1, 0);
-  if (size > limit) {
-    const target = limit * 0.8;
-    while (lines.length > 0 && size > target) {
-      size -= Buffer.byteLength(lines.shift()) + 1;
-    }
-  }
-  const next = lines.length ? `${lines.join("\n")}\n` : "";
-  if (next !== content) writeFileAtomic(path, next, 0o600);
-  lastAgeCheck.set(path, ctx.now());
-  return { removed: total - lines.length, kept: lines.length, bytes: Buffer.byteLength(next) };
+function pruneLocked(ctx, settings) {
+  const result = pruneLedger(ctx.paths.stats, { now: ctx.now(), ...settings });
+  lastAgeCheck.set(ctx.paths.stats, ctx.now());
+  return result;
 }
 
 export async function enforceLimits(ctx) {
@@ -137,9 +98,8 @@ export async function recordUsage(ctx, input) {
     if (!settings.enabled) return { recorded: false, reason: "disabled" };
     const record = sanitizeRecord(input, { project: basename(ctx.root), now: ctx.now() });
     if (!record) return { recorded: false, reason: "invalid" };
-    await withLock(lockPath(ctx), () =>
-      appendLine(ctx.paths.stats, JSON.stringify(record), NEVER_ROTATE),
-    );
+    const appended = await withLock(lockPath(ctx), () => appendUnique(ctx.paths.stats, record));
+    if (!appended) return { recorded: false, reason: "duplicate" };
     const overSize = statsFileSize(ctx) > settings.maxMegabytes * 1024 * 1024;
     const due =
       ctx.now() - (lastAgeCheck.get(ctx.paths.stats) ?? -Infinity) >= AGE_CHECK_INTERVAL_MS;
@@ -172,7 +132,7 @@ export async function clearStats(ctx) {
 }
 
 export function readStats(ctx, { since, until } = {}) {
-  return parseLines(readFileText(ctx.paths.stats)).filter(
+  return readLedger(ctx.paths.stats).filter(
     (record) =>
       (since === undefined || record.at >= since) && (until === undefined || record.at <= until),
   );
@@ -196,6 +156,17 @@ export function parseSince(value, now = Date.now()) {
     return Number(raw);
   }
   throw new Error(`invalid --since "${raw}" (use 30m, 24h, 7d, YYYY-MM-DD or milliseconds)`);
+}
+
+export function parseUntil(value, now = Date.now()) {
+  let moment;
+  try {
+    moment = parseSince(value, now);
+  } catch (error) {
+    throw new Error(error.message.replace("--since", "--until"), { cause: error });
+  }
+  const wholeDay = /^\d{4}-\d{2}-\d{2}$/.test(String(value).trim());
+  return wholeDay ? moment + DAY_MS - 1 : moment;
 }
 
 function groupKey(record, by) {
@@ -241,11 +212,30 @@ function finish(row) {
   return { ...rest, avgDurationMs: timed > 0 ? Math.round(row.durationMs / timed) : null };
 }
 
+export function advisorUsageOf(records) {
+  const row = emptyRow("advisor");
+  for (const record of records) {
+    if (record.kind === "advisor") add(row, { ...record, kind: "message" });
+  }
+  const done = finish(row);
+  return {
+    messages: done.messages,
+    input: done.input,
+    output: done.output,
+    reasoning: done.reasoning,
+    cacheRead: done.cacheRead,
+    cacheWrite: done.cacheWrite,
+    durationMs: done.durationMs,
+    avgDurationMs: done.avgDurationMs,
+  };
+}
+
 export function aggregate(records, { by = "model" } = {}) {
   if (!GROUPS.includes(by)) throw new Error(`invalid --by "${by}" (use ${GROUPS.join("|")})`);
   const groups = new Map();
   const totals = emptyRow("total");
   for (const record of records) {
+    if (record.kind === "advisor") continue;
     const key = groupKey(record, by);
     if (!groups.has(key)) groups.set(key, emptyRow(key));
     add(groups.get(key), record);
@@ -255,4 +245,133 @@ export function aggregate(records, { by = "model" } = {}) {
     .sort((a, b) => b.messages - a.messages || a.key.localeCompare(b.key))
     .map(finish);
   return { by, rows, totals: finish(totals) };
+}
+
+export function filterRecords(records, filters = {}) {
+  const active = FILTER_FIELDS.filter(
+    (field) => typeof filters?.[field] === "string" && filters[field] !== "",
+  );
+  if (active.length === 0) return records;
+  return records.filter((record) => active.every((field) => record[field] === filters[field]));
+}
+
+export function distinctValues(records, field) {
+  const values = new Set();
+  for (const record of records) {
+    if (typeof record[field] === "string" && record[field] !== "") values.add(record[field]);
+  }
+  return [...values].sort((a, b) => a.localeCompare(b)).slice(0, DISTINCT_LIMIT);
+}
+
+const SERIES_KEYS = [...TOKEN_KEYS, "messages", "retries", "errors", "switches"];
+
+function seriesOf(records) {
+  return aggregate(records, { by: "day" })
+    .rows.map((row) => ({
+      day: row.key,
+      ...Object.fromEntries(SERIES_KEYS.map((key) => [key, row[key]])),
+    }))
+    .sort((a, b) => a.day.localeCompare(b.day));
+}
+
+function availabilityOf(records) {
+  const has = (test) => records.some(test);
+  const reported = (record, key) => typeof record.tokens?.[key] === "number";
+  return {
+    tokens: has((record) => record.tokens !== undefined),
+    reasoning: has((record) => reported(record, "reasoning")),
+    cache: has((record) => reported(record, "cacheRead") || reported(record, "cacheWrite")),
+    duration: has((record) => typeof record.durationMs === "number"),
+    task: has((record) => typeof record.task === "string"),
+  };
+}
+
+export function statsView(ctx, { since, until, by = "model", filters = {} } = {}) {
+  if (!GROUPS.includes(by)) throw new Error(`invalid --by "${by}" (use ${GROUPS.join("|")})`);
+  const { stats } = runtimeSettings(ctx);
+  const { locks } = resolveSettings(ctx);
+  const from = since ?? ctx.now() - stats.retentionDays * DAY_MS;
+  const all = readStats(ctx);
+  const inPeriod = all.filter(
+    (record) => record.at >= from && (until === undefined || record.at <= until),
+  );
+  const selected = filterRecords(inPeriod, filters);
+  const matched = selected.filter((record) => record.kind !== "advisor");
+  const { rows, totals } = aggregate(matched, { by });
+  return {
+    enabled: Boolean(stats.enabled),
+    lockedBy: locks["stats.enabled"] ?? null,
+    retentionDays: stats.retentionDays,
+    maxMegabytes: stats.maxMegabytes,
+    records: all.length,
+    matched: matched.length,
+    bytes: statsFileSize(ctx),
+    since: from,
+    until: until ?? null,
+    by,
+    rows,
+    totals,
+    series: seriesOf(matched),
+    available: availabilityOf(matched),
+    advisorUsage: advisorUsageOf(selected),
+    options: Object.fromEntries(
+      FILTER_FIELDS.map((field) => [field, distinctValues(inPeriod, field)]),
+    ),
+  };
+}
+
+export const EXPORT_FORMATS = ["json", "csv"];
+
+const CSV_COLUMNS = [
+  "key",
+  "messages",
+  "input",
+  "output",
+  "reasoning",
+  "cacheRead",
+  "cacheWrite",
+  "durationMs",
+  "avgDurationMs",
+  "retries",
+  "errors",
+  "switches",
+];
+
+function csvCell(value) {
+  if (value === null || value === undefined) return "";
+  const cell =
+    typeof value === "string" && /^[=+\-@\t\r]/.test(value) ? `'${value}` : String(value);
+  return /[",\r\n]/.test(cell) ? `"${cell.replaceAll('"', '""')}"` : cell;
+}
+
+export function exportStats(
+  ctx,
+  { since, until, by = "model", filters = {}, format = "json" } = {},
+) {
+  if (!EXPORT_FORMATS.includes(format)) {
+    throw new Error(`invalid --format "${format}" (use ${EXPORT_FORMATS.join("|")})`);
+  }
+  const view = statsView(ctx, { since, until, by, filters });
+  if (format === "csv") {
+    const body = view.rows.map((row) =>
+      CSV_COLUMNS.map((column) => csvCell(row[column])).join(","),
+    );
+    return [CSV_COLUMNS.join(","), ...body].join("\r\n");
+  }
+  const active = Object.fromEntries(
+    FILTER_FIELDS.filter((field) => filters?.[field]).map((field) => [field, filters[field]]),
+  );
+  const meta = {
+    enabled: view.enabled,
+    by: view.by,
+    since: view.since,
+    until: view.until,
+    filters: active,
+    retentionDays: view.retentionDays,
+    maxMegabytes: view.maxMegabytes,
+    records: view.records,
+    matched: view.matched,
+  };
+  const { rows, totals, series, available } = view;
+  return JSON.stringify({ meta, rows, totals, series, available }, null, 2);
 }

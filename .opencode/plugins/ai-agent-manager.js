@@ -1,6 +1,6 @@
 // ai-agent-manager plugin: records provider failures of interactive OpenCode sessions, limits the
 // number of simultaneously active agents, protects files from concurrent edits by several agents and
-// collects usage statistics (when enabled). It never changes models, permissions or files outside
+// collects usage statistics (on by default, AI_STATS=0 turns it off). It never changes models, permissions or files outside
 // .opencode/runtime. OpenCode event and tool shapes are read through the adapter.
 import { isAbsolute, resolve } from "node:path";
 import { describeToolCall, normalizeEvent } from "../../scripts/ai/lib/adapter/v1.mjs";
@@ -17,10 +17,16 @@ import {
   slotTimeoutMessage,
   touchAgents,
 } from "../../scripts/ai/lib/slots.mjs";
+import { currentTaskId } from "../../scripts/ai/lib/outcomes.mjs";
 import { recordUsage } from "../../scripts/ai/lib/stats.mjs";
-import { logEvent } from "../../scripts/ai/lib/state.mjs";
+import { logEvent, readSession } from "../../scripts/ai/lib/state.mjs";
 
 const SEEN_LIMIT = 2000;
+
+const retryId = (sessionId, messageId, attempt) =>
+  sessionId
+    ? ["r", sessionId, messageId, attempt].filter((part) => part != null).join(":")
+    : undefined;
 
 export default async function aiAgentManager({ directory, worktree }) {
   const supervised = process.env.AI_AGENT_SUPERVISED === "1";
@@ -76,15 +82,30 @@ export default async function aiAgentManager({ directory, worktree }) {
     return true;
   };
 
+  const taggedTask = () => {
+    try {
+      const session = supervised ? readSession(ctx) : null;
+      if (session?.taskGiven && session.task) return session.task;
+      return currentTaskId(ctx);
+    } catch {
+      return undefined;
+    }
+  };
+
   const handleUsage = async (event) => {
-    if (event.kind === "assistant" && event.providerID && event.completed) {
+    const completedMessage = event.kind === "assistant" && event.providerID && event.completed;
+    if (!completedMessage && event.kind !== "retry") return;
+    if (!runtimeSettings(ctx).stats.enabled) return;
+    if (completedMessage) {
       if (!countOnce(event.messageId)) return;
       const base = {
+        id: event.messageId ? `m:${event.messageId}` : undefined,
         session: event.sessionId,
         parentSession: parents.get(event.sessionId),
         agent: event.agent,
         provider: event.providerID,
         model: event.modelID,
+        task: taggedTask(),
       };
       if (event.error) {
         const classification = classifyError(event.error);
@@ -105,18 +126,18 @@ export default async function aiAgentManager({ directory, worktree }) {
       });
       return;
     }
-    if (event.kind === "retry") {
-      const known = lastAssistant.get(event.sessionId);
-      await recordUsage(ctx, {
-        kind: "retry",
-        session: event.sessionId,
-        parentSession: parents.get(event.sessionId),
-        agent: known?.agent,
-        provider: known?.providerID,
-        model: known?.modelID,
-        attempt: event.attempt,
-      });
-    }
+    const known = lastAssistant.get(event.sessionId);
+    await recordUsage(ctx, {
+      id: retryId(event.sessionId, known?.messageId, event.attempt),
+      kind: "retry",
+      session: event.sessionId,
+      parentSession: parents.get(event.sessionId),
+      agent: known?.agent,
+      provider: known?.providerID,
+      model: known?.modelID,
+      attempt: event.attempt,
+      task: taggedTask(),
+    });
   };
 
   const handleFailures = async (event, raw) => {

@@ -9,7 +9,9 @@ export function validateOverrides(registry, profile, overrides = {}) {
   const errors = [];
   const roles = Object.keys(profile.roles ?? {});
   for (const [role, alias] of Object.entries(overrides)) {
-    const entry = registry.models.aliases[alias];
+    const entry = Object.hasOwn(registry.models.aliases, alias)
+      ? registry.models.aliases[alias]
+      : null;
     if (!roles.includes(role)) errors.push(`override: role "${role}" is not an active role`);
     else if (!entry) errors.push(`override: role "${role}" uses unknown alias "${alias}"`);
     else if (!profile.allowedProviders.includes(entry.provider)) {

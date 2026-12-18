@@ -1,7 +1,8 @@
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { readJson, writeJsonAtomic } from "./fsutil.mjs";
+import { BUILTIN, OVERRIDE_KEYS, coerceOverride, getPath, lockReason } from "./overrides.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const MARKER_FILE = join(".opencode", "config", "defaults.json");
@@ -41,6 +42,8 @@ export function createContext({
       log: join(runtime, "log.jsonl"),
       lock: join(runtime, "state.lock"),
       stats: join(runtime, "stats.jsonl"),
+      outcomes: join(runtime, "outcomes.jsonl"),
+      taskCurrent: join(runtime, "task-current.json"),
       slots: join(runtime, "slots.json"),
       leases: join(runtime, "leases.json"),
     },
@@ -61,6 +64,14 @@ const ENV_MAP = {
   AI_STATS: ["stats.enabled", "bool"],
   AI_STATS_RETENTION_DAYS: ["stats.retentionDays", "int"],
   AI_STATS_MAX_MB: ["stats.maxMegabytes", "number"],
+  AI_WEB_ENABLED: ["web.enabled", "bool"],
+  AI_WEB_HOST: ["web.host", "string"],
+  AI_WEB_PORT: ["web.port", "int"],
+  AI_WEB_AUTO_PORT: ["web.autoPort", "bool"],
+  AI_ANALYTICS: ["analytics.enabled", "bool"],
+  AI_ADVISOR_ENABLED: ["advisor.enabled", "bool"],
+  AI_ADVISOR_MODEL: ["advisor.model", "string"],
+  AI_LANG: ["language", "string"],
   AI_DISABLED_PROVIDERS: ["disabledProviders", "list"],
   AI_ROLE_OVERRIDES: ["roleOverrides", "map"],
 };
@@ -104,31 +115,80 @@ function setPath(target, path, value) {
   node[parts.at(-1)] = value;
 }
 
+function withoutEnabled(stats) {
+  const rest = { ...stats };
+  delete rest.enabled;
+  return rest;
+}
+
+function detailLabel(path, { defaults, local, overrides }, envName) {
+  if (getPath(overrides, path) !== undefined) return "override";
+  if (envName) return envName;
+  if (getPath(local, path) !== undefined) return "local";
+  if (path !== "stats.enabled" && getPath(defaults, path) !== undefined) return "defaults";
+  return "builtin";
+}
+
 export function resolveSettings(ctx) {
   const defaults = readJson(join(ctx.paths.config, "defaults.json"));
-  const local = readJson(ctx.paths.local, {});
+  const { overrides: rawOverrides, ...local } = readJson(ctx.paths.local, {});
+  const overrides = rawOverrides && typeof rawOverrides === "object" ? rawOverrides : {};
   const merged = {
+    ...BUILTIN,
     ...defaults,
     ...local,
     openCode: { ...defaults.openCode, ...local.openCode, bin: local.openCode?.bin ?? "" },
-    stats: { ...defaults.stats, ...local.stats, enabled: false },
+    stats: { ...BUILTIN.stats, ...withoutEnabled(defaults.stats), ...local.stats },
+    web: { ...BUILTIN.web, ...defaults.web, ...local.web },
+    analytics: { ...BUILTIN.analytics, ...defaults.analytics, ...local.analytics },
+    advisor: { ...BUILTIN.advisor, ...defaults.advisor, ...local.advisor },
     roleOverrides: { ...defaults.roleOverrides, ...local.roleOverrides },
     disabledProviders: [...(local.disabledProviders ?? defaults.disabledProviders ?? [])],
   };
   const sources = {};
   for (const key of Object.keys(merged)) sources[key] = key in local ? "local" : "defaults";
+  const envNames = {};
   for (const [name, [path, kind]] of Object.entries(ENV_MAP)) {
     const raw = ctx.env[name];
     if (raw === undefined || raw === "") continue;
     setPath(merged, path, parseValue(raw, kind));
     sources[path.split(".")[0]] = `env ${name}`;
+    envNames[path] = `env ${name}`;
   }
   applyLegacyProviderFlags(ctx, local, merged);
   applyProviderFlags(ctx, merged, sources);
   if (ctx.env.AI_OPENCODE_BIN) merged.openCode.bin = ctx.env.AI_OPENCODE_BIN;
   if (ctx.env.AI_OPENCODE_SERVER_HOST)
     merged.openCode.serverHostname = ctx.env.AI_OPENCODE_SERVER_HOST;
-  return { settings: merged, sources };
+
+  const layers = { defaults, local, overrides };
+  const details = {};
+  const locks = {};
+  for (const key of [...new Set([...OVERRIDE_KEYS, "web.host"])]) {
+    details[key] = detailLabel(key, layers, envNames[key]);
+  }
+  for (const key of OVERRIDE_KEYS) {
+    const stored = getPath(overrides, key);
+    if (stored === undefined) continue;
+    const checked = coerceOverride(key, stored);
+    if (checked.error) {
+      details[key] = detailLabel(key, { ...layers, overrides: {} }, envNames[key]);
+      continue;
+    }
+    const reason = lockReason(ctx.env, key);
+    if (reason && checked.value === true) {
+      locks[key] = reason;
+      details[key] = reason;
+      continue;
+    }
+    setPath(merged, key, checked.value);
+    sources[key.split(".")[0]] = "override";
+  }
+  for (const key of OVERRIDE_KEYS) {
+    const reason = lockReason(ctx.env, key);
+    if (reason) locks[key] = reason;
+  }
+  return { settings: merged, sources, details, locks };
 }
 
 const LEGACY_PROVIDER_FLAGS = { openaiEnabled: "openai", anthropicEnabled: "anthropic" };
@@ -150,12 +210,19 @@ const RUNTIME_LIMITS = [
   ["leaseSeconds", 10, 86400, true],
   ["stats.retentionDays", 1, 3650, true],
   ["stats.maxMegabytes", 0.1, 500, false],
+  ["web.port", 0, 65535, true],
 ];
 
 export function runtimeSettings(ctx) {
   const { settings } = resolveSettings(ctx);
   const defaults = readJson(join(ctx.paths.config, "defaults.json"), {});
-  const out = { ...settings, stats: { ...settings.stats } };
+  const out = {
+    ...settings,
+    stats: { ...settings.stats },
+    web: { ...settings.web },
+    analytics: { ...settings.analytics },
+    advisor: { ...settings.advisor },
+  };
   for (const [path, min, max, integer] of RUNTIME_LIMITS) {
     const parts = path.split(".");
     const read = (source) => parts.reduce((node, part) => node?.[part], source);
@@ -168,7 +235,7 @@ export function runtimeSettings(ctx) {
       (!integer || Number.isInteger(value));
     if (valid) continue;
     const target = parts.length === 1 ? out : out[parts[0]];
-    target[parts.at(-1)] = read(defaults);
+    target[parts.at(-1)] = read(defaults) ?? read(BUILTIN);
   }
   return out;
 }
@@ -233,6 +300,12 @@ export function validateSettings(settings) {
   number("openCode.stallSeconds", settings.openCode?.stallSeconds, { min: 1, max: 86400 });
   number("openCode.toolStallSeconds", settings.openCode?.toolStallSeconds, { min: 1, max: 86400 });
   number("openCode.startupSeconds", settings.openCode?.startupSeconds, { min: 1, max: 3600 });
+  number("web.port", settings.web?.port, { min: 0, max: 65535, integer: true });
+  if (!isLoopbackHost(settings.web?.host)) {
+    errors.push(
+      `web.host "${settings.web?.host}" is not a loopback address; the web panel refuses to start`,
+    );
+  }
   const host = settings.openCode?.serverHostname;
   if (!isLoopbackHost(host)) {
     warnings.push(
@@ -242,13 +315,42 @@ export function validateSettings(settings) {
   return { errors, warnings };
 }
 
-export function setLocal(ctx, patch) {
-  const current = readJson(ctx.paths.local, {});
-  const next = { ...current, ...patch };
-  writeJsonAtomic(ctx.paths.local, next);
-  return next;
+function withFileLockSync(lockPath, fn, { timeoutMs = 4000, staleMs = 10000 } = {}) {
+  const started = Date.now();
+  const pause = new Int32Array(new SharedArrayBuffer(4));
+  for (;;) {
+    try {
+      mkdirSync(dirname(lockPath), { recursive: true });
+      writeFileSync(lockPath, String(process.pid), { flag: "wx" });
+      break;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      let age = 0;
+      try {
+        age = Date.now() - statSync(lockPath).mtimeMs;
+      } catch {
+        continue;
+      }
+      if (age > staleMs) rmSync(lockPath, { force: true });
+      else if (Date.now() - started > timeoutMs) throw new Error(`lock timeout: ${lockPath}`);
+      else Atomics.wait(pause, 0, 0, 15);
+    }
+  }
+  try {
+    return fn();
+  } finally {
+    rmSync(lockPath, { force: true });
+  }
 }
 
+export function setLocal(ctx, patch) {
+  return withFileLockSync(`${ctx.paths.local}.lock`, () => {
+    const current = readJson(ctx.paths.local, {});
+    const next = { ...current, ...patch };
+    writeJsonAtomic(ctx.paths.local, next);
+    return next;
+  });
+}
 export function readText(path, fallback = "") {
   return existsSync(path) ? readFileSync(path, "utf8").replace(/^\uFEFF/, "") : fallback;
 }

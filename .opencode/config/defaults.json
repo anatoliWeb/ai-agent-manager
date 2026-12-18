@@ -12,10 +12,16 @@
   "agentQueueSeconds": 300,
   "fileLeases": true,
   "leaseSeconds": 900,
+  "language": "auto",
   "stats": {
-    "enabled": false,
     "retentionDays": 30,
     "maxMegabytes": 5
+  },
+  "web": {
+    "enabled": false,
+    "host": "127.0.0.1",
+    "port": 8095,
+    "autoPort": true
   },
   "maxRetries": 2,
   "providerCooldownSeconds": 300,

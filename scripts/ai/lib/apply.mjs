@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { DEFAULT_ADAPTER } from "./adapter/index.mjs";
 import { resolveSettings, validateSettings } from "./context.mjs";
 import { readJson } from "./fsutil.mjs";
+import { english } from "./i18n/localized.mjs";
 import { loadRegistry, validateRegistry } from "./registry.mjs";
 import { readState, updateState, logEvent } from "./state.mjs";
 import { emptyState, refreshHealth } from "./health.mjs";
@@ -56,9 +57,7 @@ export async function applyConfiguration(
     errors.push(...validateOverrides(registry, activeProfile, settings.roleOverrides));
   }
   if (isManaged(ctx.paths.overlay) === false) {
-    errors.push(
-      ".opencode/opencode.jsonc exists without the generated marker: the profile limits cannot be enforced; move or merge it (the manager never overwrites a foreign file)",
-    );
+    errors.push(english("status.apply.foreignOverlay"));
   }
   if (errors.length > 0 && !force) {
     return { ok: false, errors };

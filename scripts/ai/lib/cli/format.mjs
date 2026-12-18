@@ -1,4 +1,28 @@
 import { relative } from "node:path";
+import { english } from "../i18n/localized.mjs";
+
+const PARSE_ERRORS = [
+  [/^option --(.+) needs a value$/, "common.err.optionNeedsValue"],
+  [/^option --(.+) takes true or false$/, "common.err.optionBoolean"],
+  [/^option --(.+) needs a positive integer$/, "common.err.positiveInt"],
+  [/^unknown option --(.+)$/, "common.err.unknownOption"],
+];
+
+export function localizeParseError(t, text) {
+  for (const [pattern, key] of PARSE_ERRORS) {
+    const match = pattern.exec(text);
+    if (match) return t(key, { name: match[1] });
+  }
+  return text;
+}
+
+export function failure(t, key, params, code = 2) {
+  return {
+    code,
+    data: { ok: false, error: english(key, params) },
+    lines: [`error: ${t(key, params)}`],
+  };
+}
 
 export function formatDuration(ms) {
   const total = Math.max(0, Math.round(ms / 1000));
