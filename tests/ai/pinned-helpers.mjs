@@ -87,7 +87,7 @@ let templateDir;
 export function managerTemplate() {
   if (templateDir) return templateDir;
   templateDir = tempDir("ai-agent-manager-template-");
-  const files = loadSource(REAL_ROOT, { restrictToGit: false }).files;
+  const files = loadSource(REAL_ROOT, { restrictToGit: false, withTests: true }).files;
   for (const path of files.keys()) {
     mkdirSync(dirname(join(templateDir, path)), { recursive: true });
     cpSync(join(REAL_ROOT, path), join(templateDir, path));
@@ -137,6 +137,19 @@ export async function installedWorld() {
     installedTemplate = first.base;
   }
   return copyWorld(installedTemplate);
+}
+
+let testsTemplate;
+
+export async function installedTestsWorld() {
+  if (!testsTemplate) {
+    const first = hostWorld();
+    const result = await first.install("--with-tests");
+    if (result.code !== 0) throw new Error(result.text);
+    first.commit("install the manager with tests");
+    testsTemplate = first.base;
+  }
+  return copyWorld(testsTemplate);
 }
 
 function setManifestVersion(dir, version) {

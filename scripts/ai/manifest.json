@@ -1,7 +1,7 @@
 {
   "$comment": "Files of the AI Agent Manager. Paths are relative to the repository or project root; a directory covers everything under it. `install` tells `ai-agent install --from` what to do with a group in a host project: managed (copied and updated, never overwritten when the project changed it), seed (copied only when missing, a customized copy is kept), managed-optional (like managed, only with --with-tests), none (stays in the manager repository).",
   "name": "ai-agent-manager",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "compat": { "node": ">=20", "opencode": "1.x" },
   "groups": {
     "engine": {

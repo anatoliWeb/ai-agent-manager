@@ -2,6 +2,15 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.2] - 2026-12-18
+
+Patch release found while updating the first host project from the pinned version.
+
+### Fixed
+
+- The bootstrap `.opencode/ai-agent-bootstrap.mjs` passes `--with-tests` to the installer when the lock file says the host installed the tests. Before, a clean checkout of such a host lost `tests/ai/` from the lock file and from the managed `.gitignore` block, so `git status` was not clean after the bootstrap. Every clean-checkout test now asserts an empty `git status` after the bootstrap.
+- `withFileLockSync` in `scripts/ai/lib/context.mjs` keeps the cause of a timeout error and no longer assigns a value that is never used (two rules of stricter host ESLint configurations).
+
 ## [0.2.1] - 2026-12-18
 
 Patch release. No change of behaviour of the manager.
@@ -83,6 +92,7 @@ First standalone release. The code was extracted from a private project and has 
 - Not verified: native Linux and macOS, the interactive TUI, real paid provider requests.
 - Known limitations are listed in [README.md](README.md#limitations).
 
+[0.2.2]: https://github.com/anatoliWeb/ai-agent-manager/releases/tag/v0.2.2
 [0.2.1]: https://github.com/anatoliWeb/ai-agent-manager/releases/tag/v0.2.1
 [0.2.0]: https://github.com/anatoliWeb/ai-agent-manager/releases/tag/v0.2.0
 [0.1.0]: https://github.com/anatoliWeb/ai-agent-manager/releases/tag/v0.1.0

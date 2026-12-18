@@ -384,6 +384,7 @@ function main(argv, env) {
       source.dir,
       "--version",
       lock.version,
+      ...(lock.withTests === true ? ["--with-tests"] : []),
     ],
     { stdio: "inherit", windowsHide: true },
   );

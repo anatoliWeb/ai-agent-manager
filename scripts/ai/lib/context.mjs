@@ -325,14 +325,15 @@ function withFileLockSync(lockPath, fn, { timeoutMs = 4000, staleMs = 10000 } = 
       break;
     } catch (error) {
       if (error.code !== "EEXIST") throw error;
-      let age = 0;
+      let age;
       try {
         age = Date.now() - statSync(lockPath).mtimeMs;
       } catch {
         continue;
       }
       if (age > staleMs) rmSync(lockPath, { force: true });
-      else if (Date.now() - started > timeoutMs) throw new Error(`lock timeout: ${lockPath}`);
+      else if (Date.now() - started > timeoutMs)
+        throw new Error(`lock timeout: ${lockPath}`, { cause: error });
       else Atomics.wait(pause, 0, 0, 15);
     }
   }

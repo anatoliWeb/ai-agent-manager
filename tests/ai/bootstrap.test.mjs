@@ -17,6 +17,7 @@ import {
   git,
   gitAvailable,
   hostWorld,
+  installedTestsWorld,
   installedWorld,
   LOCK,
   sha,
@@ -54,12 +55,38 @@ describe("bootstrap", { skip: !gitAvailable && "git is not available" }, () => {
     }
     assert.ok(existsSync(join(w.base, "cache", lock.commit)));
     assert.equal(w.read(LOCK), JSON.stringify(lock, null, 2) + "\n");
+    assert.equal(git(w.host, "status", "--porcelain"), "", "nothing tracked changed");
 
     const before = snapshot(w.host);
     const second = w.bootstrap(["--remote", w.manager]);
     assert.equal(second.code, 0, second.text);
     assert.match(second.text, /up to date/);
     assert.deepEqual(snapshot(w.host), before);
+    assert.equal(git(w.host, "status", "--porcelain"), "");
+  });
+
+  test("a host installed with tests restores tests/ai and changes nothing tracked", async () => {
+    const w = await installedTestsWorld();
+    const lock = w.lock();
+    assert.equal(lock.withTests, true);
+    rmSync(join(w.host, "tests"), { recursive: true, force: true });
+    removeEngine(w);
+    const result = w.bootstrap(["--remote", w.manager]);
+    assert.equal(result.code, 0, result.text);
+    const tests = Object.entries(lock.files).filter(([path]) => path.startsWith("tests/ai/"));
+    assert.ok(tests.length > 10);
+    for (const [path, entry] of tests) assert.equal(sha(join(w.host, path)), entry.sha256, path);
+    assert.equal(w.read(LOCK), JSON.stringify(lock, null, 2) + "\n");
+    assert.equal(git(w.host, "status", "--porcelain"), "");
+  });
+
+  test("--with-tests is passed only when the lock asks for tests", async () => {
+    const w = await installedWorld();
+    removeEngine(w);
+    const result = w.bootstrap(["--remote", w.manager]);
+    assert.equal(result.code, 0, result.text);
+    assert.equal(existsSync(join(w.host, "tests")), false);
+    assert.equal(w.lock().withTests, false);
   });
 
   test("uses the cache without a network or a remote", async () => {

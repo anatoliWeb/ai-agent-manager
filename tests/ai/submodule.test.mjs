@@ -21,6 +21,7 @@ import {
   sha,
   snapshot,
   submoduleRemote,
+  submoduleWorld,
   tempDir,
 } from "./pinned-helpers.mjs";
 
@@ -156,12 +157,31 @@ describe("install --from a submodule", { skip }, () => {
       if (entry.kind === "managed") assert.equal(sha(join(copy, path)), entry.sha256, path);
     }
     assert.equal(readFileSync(join(copy, LOCK), "utf8"), w.read(LOCK));
+    assert.equal(git(copy, "status", "--porcelain"), "", "the restore leaves the clone clean");
     assert.equal(engine(copy, w.env, "validate").code, 0);
     assert.equal(git(copy, "status", "--porcelain"), "");
 
     const again = w.bootstrap([], { root: copy });
     assert.equal(again.code, 0, again.text);
     assert.match(again.text, /up to date/);
+    assert.equal(git(copy, "status", "--porcelain"), "");
+  });
+
+  test("a submodule host installed with tests restores them and stays clean", async () => {
+    const w = submoduleWorld();
+    const installed = await w.installSub("--version", "0.2.0", "--with-tests");
+    assert.equal(installed.code, 0, installed.text);
+    const lock = w.lock();
+    assert.equal(lock.withTests, true);
+    w.commit("install the manager with tests through a submodule");
+    const copy = cloneHost(w);
+    const result = w.bootstrap([], { root: copy });
+    assert.equal(result.code, 0, result.text);
+    const tests = Object.entries(lock.files).filter(([path]) => path.startsWith("tests/ai/"));
+    assert.ok(tests.length > 10);
+    for (const [path, entry] of tests) assert.equal(sha(join(copy, path)), entry.sha256, path);
+    assert.equal(readFileSync(join(copy, LOCK), "utf8"), w.read(LOCK));
+    assert.equal(git(copy, "status", "--porcelain"), "");
   });
 
   test("--from overrides the submodule", async () => {
@@ -171,6 +191,7 @@ describe("install --from a submodule", { skip }, () => {
     assert.equal(result.code, 0, result.text);
     assert.deepEqual(readdirSync(join(copy, SUBMODULE)), []);
     assert.ok(existsSync(join(copy, "scripts/ai/ai-agent.mjs")));
+    assert.equal(git(copy, "status", "--porcelain"), "");
   });
 
   test("a submodule at another commit is a verification failure with the fix", async () => {

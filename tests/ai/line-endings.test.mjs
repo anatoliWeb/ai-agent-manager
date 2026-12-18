@@ -17,12 +17,12 @@ after(cleanup);
 
 const skip = !gitAvailable && "git is not available";
 
-async function windowsLikeClone() {
+async function windowsLikeClone(...installArgs) {
   const w = hostWorld();
   git(w.host, "rm", "-q", ".gitattributes");
   git(w.host, "commit", "-q", "-m", "no attributes");
   git(w.host, "config", "core.autocrlf", "true");
-  const installed = await w.install();
+  const installed = await w.install(...installArgs);
   assert.equal(installed.code, 0, installed.text);
   assert.match(installed.text, /^created: \.gitattributes managed block$/m);
   assert.match(w.read(".gitattributes"), /^\.opencode\/ai-agent-bootstrap\.mjs text eol=lf$/m);
@@ -69,6 +69,21 @@ describe("line endings of the bootstrap", { skip }, () => {
     );
     const kept = readFileSync(qa, "utf8");
     assert.ok(kept.includes("my own rule") && !kept.includes("upstream change"));
+  });
+
+  test("a CRLF clone of a host with tests stays clean after the bootstrap", async () => {
+    const { w, copy } = await windowsLikeClone("--with-tests");
+    const lock = w.lock();
+    assert.equal(lock.withTests, true);
+    const boot = w.bootstrap(["--remote", w.manager], { root: copy });
+    assert.equal(boot.code, 0, boot.text);
+    assert.equal(git(copy, "status", "--porcelain"), "");
+    assert.ok(existsSync(join(copy, "tests/ai/pinned-helpers.mjs")));
+    assert.equal(readFileSync(join(copy, LOCK), "utf8"), w.read(LOCK));
+    assert.match(readFileSync(join(copy, ".gitignore"), "utf8"), /^tests\/ai\/$/m);
+    const again = w.bootstrap(["--remote", w.manager], { root: copy });
+    assert.match(again.text, /up to date/);
+    assert.equal(git(copy, "status", "--porcelain"), "");
   });
 
   test("a Windows-like clone works when the host had no .gitattributes before the install", async () => {

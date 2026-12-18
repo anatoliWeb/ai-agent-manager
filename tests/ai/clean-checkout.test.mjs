@@ -13,6 +13,8 @@ import {
   git,
   gitAvailable,
   hostWorld,
+  installedTestsWorld,
+  installedWorld,
   LOCK,
   snapshot,
   tempDir,
@@ -117,7 +119,66 @@ describe("clean checkout", { skip }, () => {
     const restored = w.bootstrap(["--remote", w.manager], { root: copy });
     assert.equal(restored.code, 0, restored.text);
     assertRestored(copy, lock);
+    assert.equal(git(copy, "status", "--porcelain"), "", "the restore leaves the clone clean");
     assert.equal(engine(copy, w.env, "validate").code, 0);
     assert.equal(git(copy, "status", "--porcelain"), "");
   });
+
+  test("a pinned host with tests is restored without changing anything tracked", async () => {
+    const w = await installedTestsWorld();
+    const lock = w.lock();
+    assert.equal(lock.withTests, true);
+    assert.ok(Object.keys(lock.files).some((path) => path.startsWith("tests/ai/")));
+    assert.deepEqual(
+      w.tracked().filter((path) => path.startsWith("scripts/") || path.startsWith("tests/")),
+      [],
+    );
+    assert.ok(blockEntries(w.read(".gitignore")).includes("tests/ai/"));
+
+    const copy = join(tempDir("ai-agent-clone-"), "host");
+    git(w.base, "clone", "-q", w.host, copy);
+    assert.equal(existsSync(join(copy, "tests")), false);
+    const first = w.bootstrap(["--remote", w.manager], { root: copy });
+    assert.equal(first.code, 0, first.text);
+    assertRestored(copy, lock);
+    assert.ok(existsSync(join(copy, "tests/ai/pinned-helpers.mjs")), "tests/ai is restored");
+    assertTrackedFilesUnchanged(w, copy);
+    assert.equal(git(copy, "status", "--porcelain"), "", "the clone stays clean");
+
+    const before = snapshot(copy);
+    const second = w.bootstrap(["--remote", w.manager], { root: copy });
+    assert.equal(second.code, 0, second.text);
+    assert.match(second.text, /up to date/);
+    assert.deepEqual(snapshot(copy), before);
+    assert.equal(git(copy, "status", "--porcelain"), "");
+  });
+
+  test("a pinned host without tests keeps every tracked file byte for byte", async () => {
+    const w = await installedWorld();
+    const copy = join(tempDir("ai-agent-clone-"), "host");
+    git(w.base, "clone", "-q", w.host, copy);
+    const first = w.bootstrap(["--remote", w.manager], { root: copy });
+    assert.equal(first.code, 0, first.text);
+    assertTrackedFilesUnchanged(w, copy);
+    assert.equal(
+      existsSync(join(copy, "tests")),
+      false,
+      "tests are not installed without the flag",
+    );
+    assert.equal(
+      blockEntries(readFileSync(join(copy, ".gitignore"), "utf8")).includes("tests/ai/"),
+      false,
+    );
+    assert.equal(git(copy, "status", "--porcelain"), "");
+  });
 });
+
+function blockEntries(text) {
+  return /# >>> ai-agent-manager[\s\S]*# <<< ai-agent-manager/.exec(text)[0].split("\n");
+}
+
+function assertTrackedFilesUnchanged(host, copy) {
+  for (const path of ["package.json", ".gitignore", ".gitattributes", LOCK, BOOTSTRAP]) {
+    assert.equal(readFileSync(join(copy, path), "utf8"), host.read(path), `${path} is unchanged`);
+  }
+}

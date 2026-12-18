@@ -537,7 +537,9 @@ export function installFiles(
   const problem = pinnedProblem(info, isCleanCheckout(sourceRoot, ctx.root));
   const mode = chooseGitMode({ requested: gitMode, lock, problem });
   if (mode === "pinned" && problem) throw failure(problem);
-  const submodule = detectSubmodule(ctx.root, sourceRoot);
+  const submodule =
+    detectSubmodule(ctx.root, sourceRoot) ??
+    (lock?.submodule && info.commit === lock.commit ? lock.submodule : null);
   const { entries, files } = planFiles({ root: ctx.root, source, lock, force });
   const newLockText = jsonText({
     lockVersion: 1,
