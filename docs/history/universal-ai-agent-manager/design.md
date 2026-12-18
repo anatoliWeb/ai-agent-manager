@@ -1,0 +1,44 @@
+# Design: Universal AI Agent Manager
+
+## Verified platform facts (OpenCode 1.18.3, WSL Debian behind `C:\Tools\bin\opencode.bat`, 2026-12-18)
+
+- The installed version accepts the V1 schema only (`agent`, `permission`, `provider`, `enabled_providers`). The online documentation describes V2 (`agents`, `permissions`, `policies`, `model#variant`). V2 keys make the configuration invalid; V2 agent frontmatter is silently misread (`permissions` dropped, `model#variant` becomes an invalid model id). The manager therefore writes V1 and checks the version.
+- `policies` / `provider.use` are not enforced in 1.x. Providers are restricted with `enabled_providers`.
+- `opencode run` exits with code 1 when a non-retryable provider error occurs (event `{"type":"error"}` in `--format json`), but it retries 429, 5xx and lost connections silently, with exponential backoff, no event in the JSON stream and no verified upper bound (observed for 100 s); a failed subagent looks like a success (empty task result). There is no built-in provider fallback. The supervisor therefore drives `opencode serve` over REST and SSE, where retry status, child sessions and an instant `session.abort` are visible.
+- An `enabled_providers` array in `.opencode/opencode.jsonc` replaces the array of the project file (verified), so a profile limit cannot be widened by the tracked root file.
+- `OPENCODE_CONFIG_CONTENT` reaches WSL only through `WSLENV`. Project-level `.opencode/opencode.jsonc` is loaded after the project `opencode.jsonc`.
+- Agent model and reasoning level are separate fields: `model: provider/model` and `variant: <name>`.
+- Parallel OpenCode processes share one sqlite database (`database is locked`); a supervised run claims the single session record (`status`, `pid`, `os`) atomically, and a second run or a `resume` while a live run owns it is refused.
+
+Results of the empirical experiments with a local mock provider are recorded in `docs/ai-agents/verification.md`; a claim is made only for what was run.
+
+## Decisions
+
+1. **Roles are model-free.** `.opencode/agents/<id>.md` holds description, mode, permissions and the system prompt. It never names a model. The model comes from the generated configuration (`agent.<id>.model` + `variant`).
+2. **One model registry.** `.opencode/config/models.json` maps aliases (`gpt-strong`, `gpt-standard`, `gpt-economy`, `claude-strong`, `claude-standard`, `claude-economy`) to `{provider, model, variants, defaultVariant, tier}`. Replacing a model edits one entry.
+3. **Provider registry.** `.opencode/config/providers.json` maps the logical providers `gpt` and `claude` to OpenCode provider ids (`openai`, `anthropic`) and lists the providers that are never enabled (`openrouter`, `opencode`, `opencode-go`, `ollama`) until the user allows them. The generated config sets `enabled_providers` to the profile's allowed set, so a `gpt-only` profile cannot reach Anthropic even by a fallback bug.
+4. **Profiles are data.** `.opencode/profiles/<name>.json` gives per-role alias, allowed providers, failover mode (`switch` or `pause`), cross-provider and downgrade rules, and reviewer independence. A user profile is a new JSON file; no code change.
+5. **Configured versus effective profile.** The state keeps `configuredProfile` and `effectiveProfile` separately. Automatic switching changes only runtime state and the local overlay, never the repository configuration.
+6. **Layering.** Precedence for manager settings: environment (`AI_*`) over `.opencode/local.json` (ignored) over `.opencode/config/defaults.json` (tracked). Generated OpenCode configuration: the tracked root `opencode.jsonc` (default profile, marked as generated, never overwrites a foreign file) and the ignored `.opencode/opencode.jsonc` overlay (effective assignments of this computer).
+7. **Candidate chain per role.** Primary alias, then the same tier on the other allowed provider, then lower tiers on the same provider, then lower tiers on the other provider. The first candidate whose provider and model are available is effective. Under `pause` (single-provider profiles) the chain contains one provider only and the result is `paused` when it is down.
+8. **Error classification** maps OpenCode error objects (`name`, `data.statusCode`, `data.isRetryable`, message text) to classes: `quota`, `rate_limit`, `auth`, `model_unavailable`, `network`, `timeout`, `server`, `context_overflow`, `aborted`, `unknown` (not attributable to a provider, health is unchanged). Only provider classes change health; `model_unavailable` and `context_overflow` act on the model, not the provider.
+9. **Circuit breaker.** A provider opens after a class-dependent number of consecutive failures (auth and quota: one), stays open for the cooldown, then becomes `half_open`: the next real request is the probe. No synthetic paid probes. A switch is allowed at most `AI_MAX_RETRIES` times per task and never returns to a provider that failed in the same task, so `GPT → Claude → GPT` loops cannot happen.
+10. **Supervisor outside the model.** The supervised mode (`AI_AGENT_MODE=supervised` or `--supervised`) starts the standard `opencode serve` on loopback with a random password, reads the normalized events of the adapter, writes state, regenerates the overlay, restarts the server when the assignment changes and continues the same session with a "continue" prompt. Interactive sessions get the plugin that records errors and updates state; the next launch or resume then applies the new assignment. Automatic switching of an interactive session in flight is claimed only if the integration test proves it.
+11. **Session recovery.** `.opencode/runtime/session.json` stores cycle, task, agent, session id, previous and current model, reason and completed step markers. Resume checks `git status` and the recorded markers before re-sending a prompt, and the prompt tells the agent to inspect the working tree first.
+12. **Concurrency.** State is written atomically (temporary file and rename) under a lock file with stale detection, so several sessions and subagents do not corrupt it.
+13. **Privacy.** The log stores error class, status code, provider, model and agent; never prompts, tokens, headers or response bodies. Redaction runs on every write.
+14. **Two modes through ENV (owner decision 2026-12-18).** `AI_AGENT_MODE=lite` (default): interactive OpenCode, the plugin records failures, no extra process. `AI_AGENT_MODE=supervised`: `ai-agent run -- <prompt>` and `ai-agent resume` run the supervisor. Flags `--supervised` (alias `--headless`) and `--interactive` override the mode for one command. There is no permanent server, no Docker and no new dependency; the OpenCode server exists only during a supervised run.
+15. **Adapter layer (owner decision 2026-12-18).** Everything that depends on the OpenCode API (configuration keys, REST routes, SSE event names, error shape, health route) lives in `scripts/ai/lib/adapter/<generation>.mjs` behind a small contract (`supports`, `buildConfig`, `createDriver`, `normalizeEvent`, `healthPath`). The core (router, health, classify, record, state, supervisor logic, plugin) sees only normalized events and the driver. An unsupported OpenCode version is refused with a message; the manager never upgrades OpenCode. A future generation is added as a new adapter file.
+16. **Loopback only.** `openCode.serverHostname` defaults to `127.0.0.1`; a non-loopback value is refused unless the test-only environment variable `AI_OPENCODE_ALLOW_REMOTE_BIND=1` is set. The password is random per run and passed through the environment.
+17. **One owner of a run.** A supervised run claims `session.json` (`status`, `pid`, `os`) atomically; a new run starts a clean task record, a second run is refused while a live run owns it, and `resume` continues a record whose owner is dead. The tracked root `opencode.jsonc` is written only by `install` and `apply`, never during a run. A foreign `.opencode/opencode.jsonc` blocks a run because the profile limits could not be enforced.
+18. **No extra scope.** A web panel, extended statistics and a separate repository are not part of this change.
+
+## Risks
+
+- OpenCode V2 will change keys; `ai-agent doctor` checks the installed version against the tested range and refuses to write V1 keys to an unknown major version.
+- The first OpenCode start in a directory with `.opencode/` installs the plugin package (about two minutes on `/mnt`).
+- No interactive-session auto-switch is promised beyond what the plugin test shows.
+
+## Migration and installation
+
+Copy `.opencode/`, `scripts/ai/`, `docs/ai-agents/`, the `package.json` scripts and the `.gitignore` block; run `ai-agent install` (idempotent), `ai-agent doctor`, `ai-agent validate`, `ai-agent use hybrid`. Removal: `ai-agent uninstall` removes only files carrying the manager marker.
