@@ -1,0 +1,10 @@
+schema: spec-driven
+
+context: |
+  Language: English
+  All artifacts are written in English. Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+
+  Project: ai-agent-manager, a dependency-free Node.js (ESM) tool that adds provider-independent agent
+  roles, profiles, failover, recovery, agent limits, file leases and optional usage statistics on top of
+  OpenCode. It is development tooling for other projects. Tests use node:test (tests/ai).
+  Conventions: Conventional Commits; the engine must stay project- and vendor-independent.

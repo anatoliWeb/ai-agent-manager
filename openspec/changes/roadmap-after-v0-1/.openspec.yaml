@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-18
+skip_specs: true
+goal: Open work that continues after the first standalone release v0.1.0. Nothing here is implemented; each task keeps the number it had in the source change universal-ai-agent-manager (docs/history).
