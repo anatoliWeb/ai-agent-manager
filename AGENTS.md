@@ -14,7 +14,7 @@ This repository is the public source of ai-agent-manager. These rules are for pe
 
 ## Scope
 
-- No web panel and no adaptive routing in this repository until an OpenSpec task exists for it.
+- The web panel is the optional component described in `openspec/changes/release-v0-2-0`; it stays dependency-free and loopback-only. No adaptive routing in this repository until an OpenSpec task exists for it.
 - Keep a global limit for several coordinators, new adapters and new commands as separate tasks.
 
 ## Secrets and local files
@@ -34,4 +34,5 @@ openspec validate --all --strict
 - Run `npm run test:integration` with `AI_INTEGRATION=1` when you change the supervisor, the plugin or the adapter.
 - Do not close a task without evidence: a test, a command output or a commit.
 - Documentation: English in `README.md` and `docs/*.md`; Ukrainian in `docs/uk/`. Save Markdown as UTF-8 without a byte order mark.
+- The Ukrainian README is `README.uk.md`. Both README files start with a language switch line.
 - Do not push or rewrite history without the owner's permission.
