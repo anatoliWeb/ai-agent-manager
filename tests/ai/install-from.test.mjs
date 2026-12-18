@@ -747,7 +747,7 @@ describe("git mode of the lock", () => {
     w.write(w.host, LOCK, JSON.stringify({ lockVersion: 1, gitMode: "latest", files: {} }));
     const result = await w.install();
     assert.equal(result.code, 2, result.text);
-    assert.match(result.text, /gitMode must be "vendored" or "pinned"/);
+    assert.match(result.text, /gitMode must be "vendored", "pinned" or "submodule"/);
   });
 });
 

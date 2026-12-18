@@ -124,7 +124,8 @@ describe("gating", () => {
     for (const file of sources) {
       const text = readFileSync(file, "utf8");
       assert.doesNotMatch(text, /setInterval|\.unref\(|process\.on\(/, file);
-      if (!file.endsWith("model.mjs")) assert.doesNotMatch(text, /child_process/, file);
+      if (!/(model|environment|process)\.mjs$/.test(file))
+        assert.doesNotMatch(text, /child_process/, file);
     }
   });
 });
@@ -170,7 +171,13 @@ describe("model choice", () => {
 
   test("an unreadable model list makes every model unavailable", async () => {
     const s = setup();
-    const { result } = await recommend(s, { model: s.advisorModel }, { listModels: () => null });
+    const { result } = await recommend(
+      s,
+      { model: s.advisorModel },
+      {
+        listAdvisorModels: async () => ({ known: null, reason: "opencode models failed" }),
+      },
+    );
     assert.equal(result.code, "model-unavailable");
     assert.match(result.reason, /opencode models/);
   });
@@ -448,6 +455,22 @@ describe("model answers", () => {
     const aborted = await ask(s, refuse("aborted", "cancelled"));
     assert.equal(aborted.code, "aborted");
     assert.equal(readStats(s.ctx()).length, 0);
+  });
+
+  test("an error message from the model keeps neither addresses nor paths", async () => {
+    const s = setup();
+    const result = await ask(s, async () => {
+      throw Object.assign(
+        new Error(
+          "The key expired. See https://console.example.invalid/keys?x=1 and C:\\Users\\someone\\auth.json or /home/someone/auth.json",
+        ),
+        {
+          code: "model-error",
+        },
+      );
+    });
+    assert.equal(result.code, "model-failed");
+    assert.equal(result.error, "The key expired. See [url] and [path] or [path]");
   });
 
   test("an empty list of statistics stops before the model call", async () => {

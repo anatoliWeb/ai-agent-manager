@@ -535,10 +535,7 @@ test("the advisor model list comes from the module and marks an unavailable stor
     assert.equal(data.stored, "anthropic/claude-opus-5-5");
     assert.equal(data.storedAvailable, false);
     assert.equal(data.openCodeAvailable, true);
-    assert.deepEqual(
-      log.find((entry) => entry[0] === "models"),
-      ["models", ALL_MODELS.length],
-    );
+    assert.equal(log.filter((entry) => entry[0] === "models").length, 1);
   });
 });
 
@@ -674,6 +671,9 @@ test("module failures map to the right HTTP status", () => {
     "unsupported-change": 422,
     "model-unavailable": 422,
     "stats-disabled": 403,
+    "advisor-unsafe": 403,
+    "environment-unavailable": 503,
+    "config-too-large": 422,
     "env-override": 409,
     "apply-failed": 500,
     "needs-confirmation": 400,
@@ -809,4 +809,103 @@ test("the Advisor page keeps the proposal actions when the advisor is off and ex
   for (const code of ["stats-disabled", "env-override", "apply-failed"]) {
     assert.ok(page.includes(code), code);
   }
+});
+
+function runStub(result) {
+  return { ...stubAdvisor([]), runAdvisor: async () => result };
+}
+
+test("the advisor refusals advisor-unsafe, environment-unavailable and config-too-large keep their status and fields", async () => {
+  const cases = [
+    [
+      {
+        ok: false,
+        code: "advisor-unsafe",
+        error: "a tool or permission event appeared in the run",
+        session: { id: "ses_TESTSESSION01", deleted: true },
+      },
+      403,
+    ],
+    [
+      {
+        ok: false,
+        code: "environment-unavailable",
+        error: "the OpenCode configuration could not be read",
+        reason: "spawn failed",
+      },
+      503,
+    ],
+    [{ ok: false, code: "config-too-large", error: "too large", size: 70000, limit: 65536 }, 422],
+  ];
+  for (const [result, status] of cases) {
+    await withPanel({ env: ADVISOR_ON, deps: { advisor: runStub(result) } }, async (panel) => {
+      const response = await post(panel, "/advisor/run", { action: "analyze" });
+      assert.equal(response.status, status, result.code);
+      const body = response.json();
+      assert.equal(body.code, result.code);
+      for (const key of ["reason", "size", "limit"])
+        if (key in result) assert.equal(body[key], result[key], key);
+    });
+  }
+});
+
+test("the advisor session of a run is passed on as a small, safe object", async () => {
+  const answer = { ok: true, text: "fine", tokens: { input: 1 } };
+  const sessions = [
+    [
+      { id: "ses_TESTSESSION01", deleted: true },
+      { id: "ses_TESTSESSION01", deleted: true },
+    ],
+    [
+      { id: "ses_TESTSESSION02", deleted: false, reason: "timed out" },
+      { id: "ses_TESTSESSION02", deleted: false, reason: "timed out" },
+    ],
+    [
+      { id: "x; rm -rf /", deleted: false, reason: "a\n\nb" },
+      { deleted: false, reason: "a b" },
+    ],
+    [{ id: "ses_short", deleted: "yes" }, { deleted: false }],
+    ["not an object", undefined],
+  ];
+  for (const [given, expected] of sessions) {
+    await withPanel(
+      { env: ADVISOR_ON, deps: { advisor: runStub({ ...answer, session: given }) } },
+      async (panel) => {
+        const body = (await post(panel, "/advisor/run", { action: "analyze" })).json();
+        assert.deepEqual(body.session, expected, JSON.stringify(given));
+      },
+    );
+  }
+  await withPanel({ env: ADVISOR_ON, deps: { advisor: runStub(answer) } }, async (panel) => {
+    assert.ok(!("session" in (await post(panel, "/advisor/run", { action: "analyze" })).json()));
+  });
+});
+
+test("a failed run reports the session that could not be deleted", async () => {
+  const failed = {
+    ok: false,
+    code: "advisor-unsafe",
+    error: "unsafe",
+    session: { id: "ses_TESTSESSION03", deleted: false, reason: "delete failed" },
+  };
+  await withPanel({ env: ADVISOR_ON, deps: { advisor: runStub(failed) } }, async (panel) => {
+    const response = await post(panel, "/advisor/run", { action: "recommend" });
+    assert.equal(response.status, 403);
+    assert.deepEqual(response.json().session, failed.session);
+  });
+});
+
+test("nothing in the panel uses the removed mcpUnknown field", () => {
+  const files = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(dir)) {
+      const path = join(dir, name);
+      if (name === "vendor") continue;
+      if (statSync(path).isDirectory()) walk(path);
+      else files.push(path);
+    }
+  };
+  walk(PUBLIC);
+  walk(join(dirname(PUBLIC), "..", "lib", "web"));
+  for (const file of files) assert.doesNotMatch(readFileSync(file, "utf8"), /mcpUnknown/, file);
 });

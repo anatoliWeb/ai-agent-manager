@@ -13,8 +13,13 @@ const steps = (text, word) =>
     title: match[2],
   }));
 
-const IN_MANAGER_REPOSITORY =
-  existsSync(join(ROOT, "prompts")) && existsSync(join(ROOT, "README.uk.md"));
+const IN_MANAGER_REPOSITORY = (() => {
+  try {
+    return JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).name === "ai-agent-manager";
+  } catch {
+    return false;
+  }
+})();
 
 describe("prompts", { skip: !IN_MANAGER_REPOSITORY }, () => {
   for (const name of NAMES) {

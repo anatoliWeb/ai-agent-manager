@@ -18,6 +18,7 @@ import {
   gitRun,
   hostWorld,
   installedSubmoduleWorld,
+  legacySubmoduleInstall,
   sha,
   snapshot,
   submoduleRemote,
@@ -169,8 +170,7 @@ describe("install --from a submodule", { skip }, () => {
 
   test("a submodule host installed with tests restores them and stays clean", async () => {
     const w = submoduleWorld();
-    const installed = await w.installSub("--version", "0.2.0", "--with-tests");
-    assert.equal(installed.code, 0, installed.text);
+    await legacySubmoduleInstall(w, "--with-tests");
     const lock = w.lock();
     assert.equal(lock.withTests, true);
     w.commit("install the manager with tests through a submodule");

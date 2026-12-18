@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runCli } from "../../scripts/ai/lib/cli/index.mjs";
-import { loadSource } from "../../scripts/ai/lib/install-from.mjs";
+import { jsonText, loadSource } from "../../scripts/ai/lib/install-from.mjs";
 
 export const REAL_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 export const LOCK = ".opencode/ai-agent-manager.lock.json";
@@ -34,8 +34,27 @@ const IDENTITY = [
   "commit.gpgsign=false",
 ];
 const directories = [];
+const HELPER_ENV = [
+  "AI_AGENT_ALLOW_FILE_PROTOCOL",
+  "GIT_CONFIG_COUNT",
+  "GIT_CONFIG_KEY_0",
+  "GIT_CONFIG_VALUE_0",
+  "GIT_CONFIG_KEY_1",
+  "GIT_CONFIG_VALUE_1",
+];
+let savedEnv;
+
+export function restoreEnv() {
+  if (!savedEnv) return;
+  for (const [name, value] of Object.entries(savedEnv)) {
+    if (value === undefined) delete process.env[name];
+    else process.env[name] = value;
+  }
+  savedEnv = undefined;
+}
 
 export function cleanup() {
+  restoreEnv();
   for (const dir of directories) rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 }
 
@@ -177,6 +196,7 @@ export function submoduleRemote() {
   commitAll(remoteDir, "release 0.2.1");
   git(remoteDir, "tag", "-a", "v0.2.1", "-m", "v0.2.1");
   const local = remoteDir.replace(/\\/g, "/");
+  savedEnv ??= Object.fromEntries(HELPER_ENV.map((name) => [name, process.env[name]]));
   Object.assign(process.env, {
     AI_AGENT_ALLOW_FILE_PROTOCOL: "1",
     GIT_CONFIG_COUNT: "2",
@@ -200,17 +220,63 @@ export function submoduleWorld() {
   return world;
 }
 
+export async function legacySubmoduleInstall(world, ...args) {
+  const plain = join(world.base, "plain-clone");
+  git(world.base, "clone", "-q", "--branch", "v0.2.0", remoteDir, plain);
+  git(plain, "remote", "set-url", "origin", MANAGER_REMOTE);
+  const result = await world.cli(["install", "--from", plain, "--version", "0.2.0", ...args]);
+  if (result.code !== 0) throw new Error(result.text);
+  const lock = world.lock();
+  if (lock.gitMode !== "pinned") throw new Error(`unexpected mode ${lock.gitMode}`);
+  world.write(LOCK, jsonText({ ...lock, submodule: SUBMODULE }));
+  rmSync(plain, { recursive: true, force: true });
+  return result;
+}
+
 let submoduleTemplate;
 
 export async function installedSubmoduleWorld() {
   if (!submoduleTemplate) {
     const first = submoduleWorld();
-    const result = await first.installSub("--version", "0.2.0");
-    if (result.code !== 0) throw new Error(result.text);
-    first.commit("install the manager through a submodule");
+    await legacySubmoduleInstall(first);
+    first.commit("install the manager as a pinned host with a submodule");
     submoduleTemplate = first.base;
   }
   return copyWorld(submoduleTemplate);
+}
+
+const hostTemplates = new Map();
+
+export async function hostWithEngineCopies(mode) {
+  if (!hostTemplates.has(mode)) {
+    submoduleRemote();
+    const first = hostWorld();
+    const plain = join(first.base, "plain-clone");
+    git(first.base, "clone", "-q", "--branch", "v0.2.0", remoteDir, plain);
+    git(plain, "remote", "set-url", "origin", MANAGER_REMOTE);
+    const args = mode === "vendored" ? ["--git-mode", "vendored"] : ["--with-tests"];
+    const result = await first.cli(["install", "--from", plain, "--version", "0.2.0", ...args]);
+    if (result.code !== 0) throw new Error(result.text);
+    rmSync(plain, { recursive: true, force: true });
+    first.commit(`install the manager (${mode})`);
+    addSubmodule(first);
+    first.commit("add the submodule");
+    hostTemplates.set(mode, first.base);
+  }
+  return copyWorld(hostTemplates.get(mode));
+}
+
+let submoduleModeTemplate;
+
+export async function installedSubmoduleModeWorld() {
+  if (!submoduleModeTemplate) {
+    const first = submoduleWorld();
+    const result = await first.installSub("--version", "0.2.0");
+    if (result.code !== 0) throw new Error(result.text);
+    first.commit("install the manager in the submodule mode");
+    submoduleModeTemplate = first.base;
+  }
+  return copyWorld(submoduleModeTemplate);
 }
 
 export function worldAt(base) {

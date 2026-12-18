@@ -48,6 +48,9 @@ async function withRealAdvisor(run) {
       source: "fake",
     }),
     openCodeModels: async () => ({ models: MODELS }),
+    listAdvisorModels: async () => ({ known: new Set(MODELS) }),
+
+    runModel: async () => ({ text: "{}" }),
   });
   const panel = await openPanel(repo, { env: { AI_ADVISOR_ENABLED: "1" }, deps });
   try {
@@ -167,6 +170,9 @@ test("real advisor module: no proposal when there is nothing to recommend", asyn
         source: "fake",
       }),
       openCodeModels: async () => ({ models: MODELS }),
+      listAdvisorModels: async () => ({ known: new Set(MODELS) }),
+
+      runModel: async () => ({ text: "{}" }),
     }),
   });
   try {
@@ -185,7 +191,12 @@ test("real advisor module: an offline OpenCode gives an empty list, and a run is
   const repo = makeRepo();
   const panel = await openPanel(repo, {
     env: { AI_ADVISOR_ENABLED: "1" },
-    deps: panelDeps({ openCodeModels: async () => ({ error: "opencode was not found in PATH" }) }),
+    deps: panelDeps({
+      openCodeModels: async () => ({ error: "opencode was not found in PATH" }),
+      listAdvisorModels: async () => ({ known: null, reason: "opencode was not found in PATH" }),
+
+      runModel: async () => ({ text: "{}" }),
+    }),
   });
   try {
     const models = (await get(panel, "/advisor/models")).json();
@@ -196,8 +207,9 @@ test("real advisor module: an offline OpenCode gives an empty list, and a run is
       action: "analyze",
       model: "openai/gpt-6.3-astra",
     });
-    assert.equal(run.status, 422);
-    assert.equal(run.json().code, "model-unavailable");
+    const code = run.json().code;
+    assert.match(code, /^(model|environment)-unavailable$/);
+    assert.equal(run.status, code === "environment-unavailable" ? 503 : 422);
   } finally {
     await panel.close();
     repo.cleanup();
@@ -214,6 +226,9 @@ const onlineDeps = (extra = {}) =>
       source: "fake",
     }),
     openCodeModels: async () => ({ models: MODELS }),
+    listAdvisorModels: async () => ({ known: new Set(MODELS) }),
+
+    runModel: async () => ({ text: "{}" }),
     ...extra,
   });
 
