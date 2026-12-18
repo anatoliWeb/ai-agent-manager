@@ -2,3 +2,4 @@ node_modules
 .opencode/runtime
 .opencode/node_modules
 package-lock.json
+scripts/ai/web/public/vendor

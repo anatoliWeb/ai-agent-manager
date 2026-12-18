@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="aam-token" content="__AAM_TOKEN__" />
+    <meta name="aam-language" content="__AAM_LANGUAGE__" />
+    <title>AI Agent Manager</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="vendor/chart.umd.js" defer></script>
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#main" id="skip">Skip to content</a>
+    <header class="top">
+      <span class="brand">AI Agent Manager</span>
+      <div class="lang" role="group" id="lang" aria-label="Language">
+        <button type="button" data-lang="en" lang="en">English</button>
+        <button type="button" data-lang="uk" lang="uk">Українська</button>
+      </div>
+    </header>
+    <div class="layout">
+      <nav id="nav" aria-label="Pages"></nav>
+      <main id="main" tabindex="-1"></main>
+    </div>
+    <div id="notice" role="status" aria-live="polite"></div>
+  </body>
+</html>
