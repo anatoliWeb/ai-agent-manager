@@ -48,9 +48,9 @@
 
 ## 6. Release
 
-- [ ] 6.1 Unit tests, lint, format check, `openspec validate --all --strict`, secret scan, independent review, publication audit.
-- [ ] 6.2 Version 0.2.0, commits, annotated tag `v0.2.0`, push of `main` and the tag without force.
-- [ ] 6.3 First host updated from the pinned tag, bootstrap and panel verified, local commit, no push.
+- [x] 6.1 Unit tests, lint, format check, `openspec validate --all --strict`, secret scan, independent review, publication audit.
+- [x] 6.2 Version 0.2.0, commits, annotated tag `v0.2.0`, push of `main` and the tag without force.
+- [x] 6.3 First host updated from the pinned tag, bootstrap and panel verified, local commit, no push.
 
 ## Evidence (2026-12-18)
 
@@ -58,3 +58,5 @@
 - Real OpenCode 1.18.3 with the local mock provider: `npm run test:integration` with `AI_INTEGRATION=1`, 20 of 20; the advisor integration test 2 of 2.
 - Clean-project scenarios run by an independent QA pass (submodule install, new machine, plain clone, update 0.2.0 to 0.2.1 with rollback, update from v0.1.0, removal, panel with a busy port, Ukrainian output): all passed; the defects found were fixed or documented.
 - Independent review and security audit: no critical or high finding; the major and medium items were fixed (CRLF checksums, concurrent `web start`, panel left running after a failed runtime write, advisor child isolation) or documented (single-user token model).
+- Publication: `v0.2.0` (566c66c) was published after a clean-clone audit (1076 unit tests, lint, format, OpenSpec, links). Updating the first host showed that two tests installed with `--with-tests` assumed files of the manager repository, so `v0.2.1` (c7af405) fixed them; a clean checkout of that host then showed that the bootstrap dropped `--with-tests`, so `v0.2.2` (bfcbff1) fixed it and added the empty-`git status` assertion to every clean-checkout test. Tags are never moved; `v0.2.2` is the recommended release.
+- First host: updated from the pinned tag `v0.2.2`, converted to `pinned` mode (60 files no longer tracked; 25 manager-related files remain tracked), clean checkout plus bootstrap leaves `git status` empty, doctor 16 ok, validate ok, 1066 of 1068 host tests pass (2 skipped), lint, format, secret scan and OpenSpec validation clean, panel started on the configured port and stopped, local commit without a push.
