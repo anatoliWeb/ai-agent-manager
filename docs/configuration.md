@@ -15,27 +15,28 @@ Every key is resolved from these layers. A later layer wins over an earlier one:
 
 Layers 2 to 4 keep the order of v0.1.0. Layer 5 exists only for the keys in the table below, so a `local.json` of v0.1.0 cannot change its meaning. `use`, `provider` and `assign` still write the top level of `local.json` (layer 3). The panel calls the same functions for them and shows when an environment variable wins.
 
-| Key (dotted)          | ENV                       | Type, range               | Built-in    |
-| --------------------- | ------------------------- | ------------------------- | ----------- |
-| `language`            | `AI_LANG`                 | `auto`, `en`, `uk`        | `auto`      |
-| `maxAgents`           | `AI_MAX_AGENTS`           | integer 1-10              | 5           |
-| `agentQueueSeconds`   | `AI_AGENT_QUEUE_SECONDS`  | integer 0-3600            | 300         |
-| `fileLeases`          | `AI_FILE_LEASES`          | bool                      | true        |
-| `leaseSeconds`        | `AI_LEASE_SECONDS`        | integer 10-86400          | 900         |
-| `autoFallback`        | `AI_AUTO_FALLBACK`        | bool                      | true        |
-| `autoRecovery`        | `AI_AUTO_RECOVERY`        | bool                      | true        |
-| `stats.enabled`       | `AI_STATS`                | bool                      | **true**    |
-| `stats.retentionDays` | `AI_STATS_RETENTION_DAYS` | integer 1-3650            | 30          |
-| `stats.maxMegabytes`  | `AI_STATS_MAX_MB`         | number 0.1-500            | 5           |
-| `web.enabled`         | `AI_WEB_ENABLED`          | bool                      | false       |
-| `web.host`            | `AI_WEB_HOST`             | loopback address only     | `127.0.0.1` |
-| `web.port`            | `AI_WEB_PORT`             | integer 0-65535           | 8095        |
-| `web.autoPort`        | `AI_WEB_AUTO_PORT`        | bool                      | true        |
-| `analytics.enabled`   | `AI_ANALYTICS`            | bool                      | true        |
-| `advisor.enabled`     | `AI_ADVISOR_ENABLED`      | bool                      | **false**   |
-| `advisor.model`       | `AI_ADVISOR_MODEL`        | `provider/model` or empty | empty       |
+| Key (dotted)               | ENV                            | Type, range               | Built-in    |
+| -------------------------- | ------------------------------ | ------------------------- | ----------- |
+| `language`                 | `AI_LANG`                      | `auto`, `en`, `uk`        | `auto`      |
+| `maxAgents`                | `AI_MAX_AGENTS`                | integer 1-10              | 5           |
+| `agentQueueSeconds`        | `AI_AGENT_QUEUE_SECONDS`       | integer 0-3600            | 300         |
+| `fileLeases`               | `AI_FILE_LEASES`               | bool                      | true        |
+| `leaseSeconds`             | `AI_LEASE_SECONDS`             | integer 10-86400          | 900         |
+| `autoFallback`             | `AI_AUTO_FALLBACK`             | bool                      | true        |
+| `autoRecovery`             | `AI_AUTO_RECOVERY`             | bool                      | true        |
+| `stats.enabled`            | `AI_STATS`                     | bool                      | **true**    |
+| `stats.retentionDays`      | `AI_STATS_RETENTION_DAYS`      | integer 1-3650            | 30          |
+| `stats.maxMegabytes`       | `AI_STATS_MAX_MB`              | number 0.1-500            | 5           |
+| `web.enabled`              | `AI_WEB_ENABLED`               | bool                      | false       |
+| `web.host`                 | `AI_WEB_HOST`                  | loopback address only     | `127.0.0.1` |
+| `web.port`                 | `AI_WEB_PORT`                  | integer 0-65535           | 8095        |
+| `web.autoPort`             | `AI_WEB_AUTO_PORT`             | bool                      | true        |
+| `analytics.enabled`        | `AI_ANALYTICS`                 | bool                      | true        |
+| `advisor.enabled`          | `AI_ADVISOR_ENABLED`           | bool                      | **false**   |
+| `advisor.model`            | `AI_ADVISOR_MODEL`             | `provider/model` or empty | empty       |
+| `advisor.projectProviders` | `AI_ADVISOR_PROJECT_PROVIDERS` | bool                      | **false**   |
 
-`analytics.enabled` switches the task analytics ([analytics.md](analytics.md)); it only reads existing records, and it needs `stats.enabled`. `advisor.enabled` switches the optional AI Advisor ([advisor.md](advisor.md)), which needs `analytics.enabled` too. `advisor.model` is the model of the advisor in the form `provider/model`; the model must be listed by OpenCode and allowed by the active profile, and an invalid id is refused by `config set`. Switching analytics or the advisor off never touches the manager, fallback, profiles or the collection of statistics.
+`analytics.enabled` switches the task analytics ([analytics.md](analytics.md)); it only reads existing records, and it needs `stats.enabled`. `advisor.enabled` switches the optional AI Advisor ([advisor.md](advisor.md)), which needs `analytics.enabled` too. `advisor.model` is the model of the advisor in the form `provider/model`; the model must be listed by OpenCode and allowed by the active profile, and an invalid id is refused by `config set`. `advisor.projectProviders` is off by default: the advisor then uses only the providers of your own OpenCode setup. When it is on, provider entries that only the project's OpenCode files define are passed to the advisor, and only those that pass the checks listed in [advisor.md](advisor.md#what-is-sent-to-the-model) (references instead of literal keys, no `npm` or `api` field, a safe `baseURL`). A false `AI_ADVISOR_PROJECT_PROVIDERS` does not lock the key: it only gives the value `false` at the environment layer. Switching analytics or the advisor off never touches the manager, fallback, profiles or the collection of statistics.
 
 `web.host` has no override: it comes from the built-in value, the defaults, the local file or the environment, and a non-loopback value is refused when the panel starts.
 
@@ -71,45 +72,46 @@ Rules:
 - Integer variables accept whole numbers only. A value that is invalid or out of range is rejected by `validate`; at run time the manager falls back to the default.
 - No variable holds a secret.
 
-| Variable                        | Setting                   | Default                  | Accepted values                     | Meaning                                                                                                           |
-| ------------------------------- | ------------------------- | ------------------------ | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `AI_AGENT_MODE`                 | `mode`                    | `lite`                   | `lite`, `supervised`                | Run mode. See the README.                                                                                         |
-| `AI_PROFILE`                    | `profile`                 | `hybrid`                 | profile id                          | Active profile.                                                                                                   |
-| `AI_ROLE_OVERRIDES`             | `roleOverrides`           | none                     | `role=alias,role=alias`             | Manual alias per role. The profile must allow the alias provider.                                                 |
-| `AI_LANG`                       | `language`                | `auto`                   | `auto`, `en`, `uk`                  | Language of command output and of the web panel. See [Language](#language).                                       |
-| `AI_MAX_AGENTS`                 | `maxAgents`               | `5`                      | integer 1-10                        | Active agents of all OpenCode processes of the repository, including the coordinator.                             |
-| `AI_AGENT_QUEUE_SECONDS`        | `agentQueueSeconds`       | `300`                    | integer 0-3600                      | How long a sub-agent waits for a slot.                                                                            |
-| `AI_FILE_LEASES`                | `fileLeases`              | `true`                   | boolean                             | Per-file locks for `edit`, `write`, `apply_patch`. Not `bash`.                                                    |
-| `AI_LEASE_SECONDS`              | `leaseSeconds`            | `900`                    | integer 10-86400                    | Lease lifetime without activity.                                                                                  |
-| `AI_STATS`                      | `stats.enabled`           | on                       | boolean                             | Statistics. On by default; `AI_STATS=0` switches them off and locks the key.                                      |
-| `AI_STATS_RETENTION_DAYS`       | `stats.retentionDays`     | `30`                     | integer 1-3650                      | Age limit of records.                                                                                             |
-| `AI_STATS_MAX_MB`               | `stats.maxMegabytes`      | `5`                      | number 0.1-500                      | Size limit of the statistics file.                                                                                |
-| `AI_WEB_ENABLED`                | `web.enabled`             | off                      | boolean                             | Web panel. A false value locks the key off.                                                                       |
-| `AI_WEB_HOST`                   | `web.host`                | `127.0.0.1`              | loopback address                    | Address of the panel. A non-loopback value is refused at start.                                                   |
-| `AI_WEB_PORT`                   | `web.port`                | `8095`                   | integer 0-65535                     | Preferred port. `0` means any free port.                                                                          |
-| `AI_WEB_AUTO_PORT`              | `web.autoPort`            | `true`                   | boolean                             | Try the next ports (at most 20 more) when `web.port` is busy.                                                     |
-| `AI_ANALYTICS`                  | `analytics.enabled`       | on                       | boolean                             | Task analytics. On by default; a false value switches them off and locks the key.                                 |
-| `AI_ADVISOR_ENABLED`            | `advisor.enabled`         | off                      | boolean                             | The optional AI Advisor. A false value locks the key off.                                                         |
-| `AI_ADVISOR_MODEL`              | `advisor.model`           | empty                    | `provider/model`                    | Model of the advisor. It must be listed by OpenCode and allowed by the active profile.                            |
-| `AI_AUTO_FALLBACK`              | `autoFallback`            | `true`                   | boolean                             | `false`: no automatic switch to another provider; the run ends as `failed`.                                       |
-| `AI_AUTO_RECOVERY`              | `autoRecovery`            | `true`                   | boolean                             | `false`: a failed provider returns only after `ai-agent provider enable`.                                         |
-| `AI_MAX_RETRIES`                | `maxRetries`              | `2`                      | integer 0-10                        | Provider switches allowed for one task.                                                                           |
-| `AI_PROVIDER_COOLDOWN_SECONDS`  | `providerCooldownSeconds` | `300`                    | number 0-604800                     | Default time a failed provider stays out of use.                                                                  |
-| `AI_DISABLED_PROVIDERS`         | `disabledProviders`       | none                     | comma-separated provider keys       | Providers switched off on this computer.                                                                          |
-| `AI_OPENAI_ENABLED`             | `disabledProviders`       | enabled                  | boolean                             | Switches the `gpt` provider. Name comes from `enabledEnv` in `providers.json`.                                    |
-| `AI_ANTHROPIC_ENABLED`          | `disabledProviders`       | enabled                  | boolean                             | Switches the `claude` provider. Same mechanism.                                                                   |
-| `AI_OPENCODE_BIN`               | `openCode.bin`            | empty                    | path, `.mjs`/`.cjs`/`.js`, or `wsl` | OpenCode executable. Empty: `opencode` from `PATH`.                                                               |
-| `AI_OPENCODE_WSL_DISTRO`        | `openCode.wslDistro`      | empty                    | distribution name                   | WSL distribution (Windows).                                                                                       |
-| `AI_OPENCODE_SERVER_HOST`       | `openCode.serverHostname` | `127.0.0.1`              | loopback host                       | Host of the supervised server. A non-loopback value gives a warning and is refused at start.                      |
-| `AI_OPENCODE_ALLOW_REMOTE_BIND` | none                      | unset                    | `1`                                 | Test only. Allows a non-loopback server host.                                                                     |
-| `AI_AGENT_ROOT`                 | none                      | search upward            | directory                           | Project root. Otherwise the manager looks upward from the current directory for `.opencode/config/defaults.json`. |
-| `AI_AGENT_CACHE`                | none                      | per-user cache of the OS | directory                           | Cache of manager clones, read by the bootstrap `.opencode/ai-agent-bootstrap.mjs` (folder `<cache>/<commit>`).    |
-| `AI_AGENT_SUPERVISED`           | none                      | unset                    | `1`                                 | Internal. Set by the manager inside its own OpenCode server. Do not set it.                                       |
-| `AI_INTEGRATION`                | none                      | unset                    | `1`                                 | Test only. Runs the integration tests against a real OpenCode.                                                    |
-| `AI_INTEGRATION_HOST`           | none                      | detected                 | address                             | Test only. Mock server address as seen from OpenCode.                                                             |
-| `AI_INTEGRATION_DISTRO`         | none                      | `Debian`                 | WSL distribution                    | Test only.                                                                                                        |
-| `AI_INTEGRATION_DEPS`           | none                      | cache                    | directory                           | Test only. Prepared `node_modules` of the plugin.                                                                 |
-| `AI_INTEGRATION_KEEP`           | none                      | unset                    | `1`                                 | Test only. Keep the temporary repository.                                                                         |
+| Variable                        | Setting                    | Default                  | Accepted values                     | Meaning                                                                                                                                    |
+| ------------------------------- | -------------------------- | ------------------------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `AI_AGENT_MODE`                 | `mode`                     | `lite`                   | `lite`, `supervised`                | Run mode. See the README.                                                                                                                  |
+| `AI_PROFILE`                    | `profile`                  | `hybrid`                 | profile id                          | Active profile.                                                                                                                            |
+| `AI_ROLE_OVERRIDES`             | `roleOverrides`            | none                     | `role=alias,role=alias`             | Manual alias per role. The profile must allow the alias provider.                                                                          |
+| `AI_LANG`                       | `language`                 | `auto`                   | `auto`, `en`, `uk`                  | Language of command output and of the web panel. See [Language](#language).                                                                |
+| `AI_MAX_AGENTS`                 | `maxAgents`                | `5`                      | integer 1-10                        | Active agents of all OpenCode processes of the repository, including the coordinator.                                                      |
+| `AI_AGENT_QUEUE_SECONDS`        | `agentQueueSeconds`        | `300`                    | integer 0-3600                      | How long a sub-agent waits for a slot.                                                                                                     |
+| `AI_FILE_LEASES`                | `fileLeases`               | `true`                   | boolean                             | Per-file locks for `edit`, `write`, `apply_patch`. Not `bash`.                                                                             |
+| `AI_LEASE_SECONDS`              | `leaseSeconds`             | `900`                    | integer 10-86400                    | Lease lifetime without activity.                                                                                                           |
+| `AI_STATS`                      | `stats.enabled`            | on                       | boolean                             | Statistics. On by default; `AI_STATS=0` switches them off and locks the key.                                                               |
+| `AI_STATS_RETENTION_DAYS`       | `stats.retentionDays`      | `30`                     | integer 1-3650                      | Age limit of records.                                                                                                                      |
+| `AI_STATS_MAX_MB`               | `stats.maxMegabytes`       | `5`                      | number 0.1-500                      | Size limit of the statistics file.                                                                                                         |
+| `AI_WEB_ENABLED`                | `web.enabled`              | off                      | boolean                             | Web panel. A false value locks the key off.                                                                                                |
+| `AI_WEB_HOST`                   | `web.host`                 | `127.0.0.1`              | loopback address                    | Address of the panel. A non-loopback value is refused at start.                                                                            |
+| `AI_WEB_PORT`                   | `web.port`                 | `8095`                   | integer 0-65535                     | Preferred port. `0` means any free port.                                                                                                   |
+| `AI_WEB_AUTO_PORT`              | `web.autoPort`             | `true`                   | boolean                             | Try the next ports (at most 20 more) when `web.port` is busy.                                                                              |
+| `AI_ANALYTICS`                  | `analytics.enabled`        | on                       | boolean                             | Task analytics. On by default; a false value switches them off and locks the key.                                                          |
+| `AI_ADVISOR_ENABLED`            | `advisor.enabled`          | off                      | boolean                             | The optional AI Advisor. A false value locks the key off.                                                                                  |
+| `AI_ADVISOR_MODEL`              | `advisor.model`            | empty                    | `provider/model`                    | Model of the advisor. It must be listed by OpenCode and allowed by the active profile.                                                     |
+| `AI_ADVISOR_PROJECT_PROVIDERS`  | `advisor.projectProviders` | off                      | boolean                             | Let the advisor use provider entries defined only in the project's OpenCode files (reference-only, see advisor.md). Does not lock the key. |
+| `AI_AUTO_FALLBACK`              | `autoFallback`             | `true`                   | boolean                             | `false`: no automatic switch to another provider; the run ends as `failed`.                                                                |
+| `AI_AUTO_RECOVERY`              | `autoRecovery`             | `true`                   | boolean                             | `false`: a failed provider returns only after `ai-agent provider enable`.                                                                  |
+| `AI_MAX_RETRIES`                | `maxRetries`               | `2`                      | integer 0-10                        | Provider switches allowed for one task.                                                                                                    |
+| `AI_PROVIDER_COOLDOWN_SECONDS`  | `providerCooldownSeconds`  | `300`                    | number 0-604800                     | Default time a failed provider stays out of use.                                                                                           |
+| `AI_DISABLED_PROVIDERS`         | `disabledProviders`        | none                     | comma-separated provider keys       | Providers switched off on this computer.                                                                                                   |
+| `AI_OPENAI_ENABLED`             | `disabledProviders`        | enabled                  | boolean                             | Switches the `gpt` provider. Name comes from `enabledEnv` in `providers.json`.                                                             |
+| `AI_ANTHROPIC_ENABLED`          | `disabledProviders`        | enabled                  | boolean                             | Switches the `claude` provider. Same mechanism.                                                                                            |
+| `AI_OPENCODE_BIN`               | `openCode.bin`             | empty                    | path, `.mjs`/`.cjs`/`.js`, or `wsl` | OpenCode executable. Empty: `opencode` from `PATH`.                                                                                        |
+| `AI_OPENCODE_WSL_DISTRO`        | `openCode.wslDistro`       | empty                    | distribution name                   | WSL distribution (Windows).                                                                                                                |
+| `AI_OPENCODE_SERVER_HOST`       | `openCode.serverHostname`  | `127.0.0.1`              | loopback host                       | Host of the supervised server. A non-loopback value gives a warning and is refused at start.                                               |
+| `AI_OPENCODE_ALLOW_REMOTE_BIND` | none                       | unset                    | `1`                                 | Test only. Allows a non-loopback server host.                                                                                              |
+| `AI_AGENT_ROOT`                 | none                       | search upward            | directory                           | Project root. Otherwise the manager looks upward from the current directory for `.opencode/config/defaults.json`.                          |
+| `AI_AGENT_CACHE`                | none                       | per-user cache of the OS | directory                           | Cache of manager clones, read by the bootstrap `.opencode/ai-agent-bootstrap.mjs` (folder `<cache>/<commit>`).                             |
+| `AI_AGENT_SUPERVISED`           | none                       | unset                    | `1`                                 | Internal. Set by the manager inside its own OpenCode server. Do not set it.                                                                |
+| `AI_INTEGRATION`                | none                       | unset                    | `1`                                 | Test only. Runs the integration tests against a real OpenCode.                                                                             |
+| `AI_INTEGRATION_HOST`           | none                       | detected                 | address                             | Test only. Mock server address as seen from OpenCode.                                                                                      |
+| `AI_INTEGRATION_DISTRO`         | none                       | `Debian`                 | WSL distribution                    | Test only.                                                                                                                                 |
+| `AI_INTEGRATION_DEPS`           | none                       | cache                    | directory                           | Test only. Prepared `node_modules` of the plugin.                                                                                          |
+| `AI_INTEGRATION_KEEP`           | none                       | unset                    | `1`                                 | Test only. Keep the temporary repository.                                                                                                  |
 
 ## Language
 
@@ -128,35 +130,35 @@ The web panel keeps its own choice in the browser (`localStorage`). The first va
 
 All keys of `defaults.json` can be overridden in `local.json`, except `stats.enabled`, which `defaults.json` does not carry.
 
-| Key                                            | Default              | Meaning                                                                                                                       |
-| ---------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `standardVersion`                              | `1.1.0`              | Version of the configuration format. Separate from the release version.                                                       |
-| `profile`                                      | `hybrid`             | Active profile.                                                                                                               |
-| `mode`                                         | `lite`               | `lite` or `supervised`.                                                                                                       |
-| `language`                                     | `auto`               | `auto`, `en` or `uk`.                                                                                                         |
-| `autoFallback`, `autoRecovery`                 | `true`               | See the variables above.                                                                                                      |
-| `continuationNotes`                            | `[]`                 | File names in the project root that the recovery prompt tells the agent to read.                                              |
-| `disabledProviders`                            | `[]`                 | Provider keys switched off.                                                                                                   |
-| `roleOverrides`                                | `{}`                 | Role to alias map.                                                                                                            |
-| `maxAgents`, `agentQueueSeconds`               | `5`, `300`           | Agent limit and queue time.                                                                                                   |
-| `fileLeases`, `leaseSeconds`                   | `true`, `900`        | File leases.                                                                                                                  |
-| `stats.retentionDays`, `stats.maxMegabytes`    | `30`, `5`            | Statistics limits.                                                                                                            |
-| `web.enabled`, `web.host`                      | `false`, `127.0.0.1` | Web panel switch and address.                                                                                                 |
-| `web.port`, `web.autoPort`                     | `8095`, `true`       | Web panel port and the search for a free one.                                                                                 |
-| `analytics.enabled`                            | `true`               | Task analytics. Built-in value; the seed `defaults.json` does not carry the key.                                              |
-| `advisor.enabled`, `advisor.model`             | `false`, empty       | The optional AI Advisor and its model. Built-in values; the seed `defaults.json` does not carry them.                         |
-| `maxRetries`                                   | `2`                  | Provider switches per task.                                                                                                   |
-| `providerCooldownSeconds`                      | `300`                | Default cooldown of a failed provider.                                                                                        |
-| `authCooldownSeconds`                          | `3600`               | Cooldown after an authentication failure.                                                                                     |
-| `failuresToOpen`                               | per class            | Failures per class (`quota`, `auth`, `rate_limit`, `network`, `timeout`, `server`) before the provider is marked unavailable. |
-| `openCode.testedMajor`, `testedMinorMax`       | `1`, `18`            | Tested OpenCode range. A newer minor version gives a warning.                                                                 |
-| `openCode.bin`, `wslDistro`                    | empty                | How to start OpenCode. Not read from the shared defaults.                                                                     |
-| `openCode.serverHostname`                      | `127.0.0.1`          | Loopback host of the supervised server.                                                                                       |
-| `openCode.providerTimeoutMs`, `chunkTimeoutMs` | `0`                  | Provider timeouts. `0` means not set.                                                                                         |
-| `openCode.startupSeconds`                      | `240`                | Time to wait for the server to start.                                                                                         |
-| `openCode.stallSeconds`                        | `300`                | Silent time before a run is treated as stalled.                                                                               |
-| `openCode.toolStallSeconds`                    | `1800`               | The same while a tool runs.                                                                                                   |
-| `openCode.adapter`                             | empty                | Adapter id. Empty: detected from the OpenCode version.                                                                        |
+| Key                                                            | Default                 | Meaning                                                                                                                                    |
+| -------------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `standardVersion`                                              | `1.1.0`                 | Version of the configuration format. Separate from the release version.                                                                    |
+| `profile`                                                      | `hybrid`                | Active profile.                                                                                                                            |
+| `mode`                                                         | `lite`                  | `lite` or `supervised`.                                                                                                                    |
+| `language`                                                     | `auto`                  | `auto`, `en` or `uk`.                                                                                                                      |
+| `autoFallback`, `autoRecovery`                                 | `true`                  | See the variables above.                                                                                                                   |
+| `continuationNotes`                                            | `[]`                    | File names in the project root that the recovery prompt tells the agent to read.                                                           |
+| `disabledProviders`                                            | `[]`                    | Provider keys switched off.                                                                                                                |
+| `roleOverrides`                                                | `{}`                    | Role to alias map.                                                                                                                         |
+| `maxAgents`, `agentQueueSeconds`                               | `5`, `300`              | Agent limit and queue time.                                                                                                                |
+| `fileLeases`, `leaseSeconds`                                   | `true`, `900`           | File leases.                                                                                                                               |
+| `stats.retentionDays`, `stats.maxMegabytes`                    | `30`, `5`               | Statistics limits.                                                                                                                         |
+| `web.enabled`, `web.host`                                      | `false`, `127.0.0.1`    | Web panel switch and address.                                                                                                              |
+| `web.port`, `web.autoPort`                                     | `8095`, `true`          | Web panel port and the search for a free one.                                                                                              |
+| `analytics.enabled`                                            | `true`                  | Task analytics. Built-in value; the seed `defaults.json` does not carry the key.                                                           |
+| `advisor.enabled`, `advisor.model`, `advisor.projectProviders` | `false`, empty, `false` | The optional AI Advisor, its model and the use of project provider entries. Built-in values; the seed `defaults.json` does not carry them. |
+| `maxRetries`                                                   | `2`                     | Provider switches per task.                                                                                                                |
+| `providerCooldownSeconds`                                      | `300`                   | Default cooldown of a failed provider.                                                                                                     |
+| `authCooldownSeconds`                                          | `3600`                  | Cooldown after an authentication failure.                                                                                                  |
+| `failuresToOpen`                                               | per class               | Failures per class (`quota`, `auth`, `rate_limit`, `network`, `timeout`, `server`) before the provider is marked unavailable.              |
+| `openCode.testedMajor`, `testedMinorMax`                       | `1`, `18`               | Tested OpenCode range. A newer minor version gives a warning.                                                                              |
+| `openCode.bin`, `wslDistro`                                    | empty                   | How to start OpenCode. Not read from the shared defaults.                                                                                  |
+| `openCode.serverHostname`                                      | `127.0.0.1`             | Loopback host of the supervised server.                                                                                                    |
+| `openCode.providerTimeoutMs`, `chunkTimeoutMs`                 | `0`                     | Provider timeouts. `0` means not set.                                                                                                      |
+| `openCode.startupSeconds`                                      | `240`                   | Time to wait for the server to start.                                                                                                      |
+| `openCode.stallSeconds`                                        | `300`                   | Silent time before a run is treated as stalled.                                                                                            |
+| `openCode.toolStallSeconds`                                    | `1800`                  | The same while a tool runs.                                                                                                                |
+| `openCode.adapter`                                             | empty                   | Adapter id. Empty: detected from the OpenCode version.                                                                                     |
 
 ## Registry files
 

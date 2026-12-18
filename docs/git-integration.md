@@ -8,23 +8,63 @@ A host project is a project that uses the manager. v0.1.0 copied about eighty en
 
 The mode is the field `gitMode` of the lock file `.opencode/ai-agent-manager.lock.json`.
 
-| Mode       | Engine files (`scripts/ai/**`, plugin)               | When it is used                                                                                      |
-| ---------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `vendored` | Tracked by the host (the behaviour of v0.1.0).       | Kept on update of a host that has a lock file of v0.1.0.                                             |
-| `pinned`   | Restored from the pinned version and ignored by Git. | The default for a new `install --from` into a host without a lock file; `git untrack --yes` sets it. |
+| Mode        | Engine files (`scripts/ai/**`, plugin)                 | When it is used                                                                          |
+| ----------- | ------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| `vendored`  | Tracked by the host (the behaviour of v0.1.0).         | Kept on update of a host that has a lock file of v0.1.0.                                 |
+| `pinned`    | Restored from the pinned version and ignored by Git.   | The default for a clone that is not a registered submodule; `git untrack --yes` sets it. |
+| `submodule` | Not copied at all: the engine runs from the submodule. | The default for a registered submodule in a host without a lock file (recommended).      |
 
 Pinned mode needs Git and network access (or a cache or `--from`) on a new machine. The bootstrap explains this when it cannot find a source.
 
+### Mode `submodule`
+
+The host keeps the manager as a Git submodule at a pinned commit and **no copy of `scripts/ai/**` or `tests/ai/**`**. The manager tests run inside the submodule. Target layout:
+
+```text
+<host>/
+  tools/ai-agent-manager/            the submodule (never ignored)
+  .gitmodules
+  .opencode/
+    ai-agent-manager.lock.json       tracked
+    ai-agent-bootstrap.mjs           tracked
+    plugins/ai-agent-manager.js      tracked launcher (one line, see below)
+    agents/ config/ profiles/        tracked, project-owned
+    runtime/ local.json opencode.jsonc   ignored
+  AGENTS.md  openspec/               tracked, project-owned
+```
+
+- **Install:** `node <sub>/scripts/ai/ai-agent.mjs --root . install --from <sub> --version <x.y.z>`. The installer refuses a submodule with uncommitted changes, a `HEAD` that is not the release tag `v<x.y.z>` and an `origin` that is not https or ssh. `--with-tests` is refused (the tests live in the submodule). `--git-mode pinned|vendored` with a registered submodule is refused: that would be two integrations.
+- **Launcher:** `.opencode/plugins/ai-agent-manager.js` is generated (kind `launcher` in the lock). It holds a header comment and one line, `export { default } from "../../<sub>/.opencode/plugins/ai-agent-manager.js";`, with the relative posix path of the submodule. The plugin of the submodule takes the project root from the `directory` and `worktree` that OpenCode passes, so it works for the host, not for the submodule. Checked with a real OpenCode that runs in WSL on a host that lies on a Windows drive: the launcher loads through `/mnt/...` and the statistics land in the host's `.opencode/runtime/`, not in the submodule.
+- **`package.json` scripts:** `ai-agent` is `node <sub>/scripts/ai/ai-agent.mjs --root .`, `ai:prepare` is `node .opencode/ai-agent-bootstrap.mjs` (added only when the script is absent; a script that still has the manager's own value from another mode is updated).
+- **Ignore block:** runtime, local settings, the generated overlay, `node_modules` and package files of `.opencode`, and the root `opencode.jsonc` when it is generated. It never lists `scripts/ai/`, `tests/ai/`, the plugin or the submodule path.
+- **Root detection** (`findRoot`): `--root`, then `AI_AGENT_ROOT`, then the nearest ancestor of the current directory that has `.opencode/config/defaults.json` and is not the manager's own submodule checkout. A folder is skipped only when all three hold: its `.git` is a gitlink file whose gitdir contains `/.git/modules/` (a linked worktree, `.git/worktrees/...`, is not a submodule, wherever it is stored), it has `scripts/ai/manifest.json`, and it has no `.opencode/ai-agent-manager.lock.json`. So a host that is itself a submodule of a monorepo (it has a lock file) resolves to itself. From inside the manager's submodule the host is used. If no ancestor has the marker, the superproject of that submodule is used only when it has a lock file or the marker, or when the submodule is the running engine itself (the first install into a host that has no `defaults.json` yet). Otherwise, and outside every project, the root of the running engine is used, so a standalone engine started inside an unrelated project's submodule writes nothing into that project. The manager repository itself keeps resolving to itself. The engine location is never assumed to be `<root>/scripts/ai`.
+- **Bootstrap:** it initialises the submodule (`git submodule update --init -- <path>`, after the URL check), verifies the `HEAD` against the lock, the manifest name and version, and the sha256 of the bootstrap and of the seed files that the host has not customised, then runs the installer from the submodule for the local setup. It never copies an engine. A fresh `git clone --recurse-submodules` and a clone without submodules plus the bootstrap both leave `git status` empty.
+- **Doctor, version, git status:** they show the submodule, whether it is initialised, whether its `HEAD` equals the locked commit and whether tracked files of it are changed. In the `submodule` mode `doctor` reports a `HEAD` that differs from the lock, uncommitted changes to tracked files and an uninitialised submodule as `FAIL` (exit code 1), each with the fix (`git -C <sub> checkout <commit>`, `git -C <sub> checkout -- .`, `git submodule update --init -- <sub>`); in the copy modes a submodule recorded in the lock only warns. `doctor` warns about two integrations when `scripts/ai/ai-agent.mjs` exists next to an active launcher.
+- **Path and URL rules:** the submodule path must match `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$` without a `.` or `..` segment. A registered submodule whose path has a space, `%`, `?`, `#`, a quote, `;`, `&`, `$`, a backtick or a bracket is refused before anything is written, and the same path in a lock file makes the lock invalid. The bootstrap refuses a `.gitmodules` url that has credentials, a query or a fragment, and compares the url exactly with the `remote` of the lock.
+
+#### Trust model
+
+The launcher imports the plugin of the pinned submodule at every OpenCode start, and the plugin and the engine run with the rights of the user. The integrity of that code is the pin: the submodule commit that the host commits, which `.opencode/ai-agent-manager.lock.json` repeats. There is no verification at load time: the launcher does not hash the engine, and the bootstrap verifies the submodule only when it runs. A moved or edited submodule is visible in `git status` of the host (the pointer is modified, or the submodule is marked as having modified content), in `ai-agent version` (whether `HEAD` equals the locked commit) and in `doctor` (`FAIL`). Run `doctor` after a pull, before a release and when the host runs unreviewed branches; review a change of the submodule pointer like a change of code that runs on every developer machine.
+
+#### Migration of a `pinned` or `vendored` host
+
+```powershell
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version <x.y.z> --git-mode submodule --dry-run
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version <x.y.z> --git-mode submodule --yes
+```
+
+Without `--yes` the migration only prints the plan and exits with code 2. It stops without changing anything when the source is not a registered submodule, is not at the stable tag, or when an engine copy differs from the lock. With `--yes` it writes a backup of everything it removes under `.opencode/runtime/backups/`, deletes the copies of `scripts/ai` and `tests/ai`, replaces the copied plugin with the launcher, rewrites the lock file and the ignore block, updates the `ai-agent` script and runs `git rm --cached` on the tracked copies. It never commits. `install --rollback` restores the copies, the plugin and the lock, puts the index entries back and refreshes the ignore block and the scripts.
+
 ## File classes
 
-| Class                | Paths                                                                                                                                                                                                        | Git in `pinned` mode               |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- |
-| Pin and bootstrap    | `.opencode/ai-agent-manager.lock.json`, `.opencode/ai-agent-bootstrap.mjs`                                                                                                                                   | tracked                            |
-| Manager source       | the submodule folder (default `tools/ai-agent-manager`) and `.gitmodules`, when the manager is added as a submodule                                                                                          | tracked as a submodule pointer     |
-| Project-owned        | `.opencode/agents/**`, `.opencode/config/**`, `.opencode/profiles/**`, `AGENTS.md`, `openspec/**`, connection docs, `package.json`, `.gitattributes` (with the managed block that keeps the bootstrap on LF) | tracked                            |
-| Restorable universal | `scripts/ai/**`, `.opencode/plugins/ai-agent-manager.js`, `tests/ai/**` (only with `--with-tests`)                                                                                                           | ignored, restored by the bootstrap |
-| Generated            | `.opencode/opencode.jsonc`, root `opencode.jsonc` with the generated marker                                                                                                                                  | ignored                            |
-| Local                | `.opencode/runtime/**`, `.opencode/local.json`, `.opencode/node_modules`, `.opencode/package*.json`, `.opencode/bun.lock*`, `.opencode/.gitignore`                                                           | ignored                            |
+| Class                | Paths                                                                                                                                                                                                                          | Git in `pinned` mode               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------- |
+| Pin and bootstrap    | `.opencode/ai-agent-manager.lock.json`, `.opencode/ai-agent-bootstrap.mjs`                                                                                                                                                     | tracked                            |
+| Manager source       | the submodule folder (default `tools/ai-agent-manager`) and `.gitmodules`, when the manager is added as a submodule                                                                                                            | tracked as a submodule pointer     |
+| Project-owned        | `.opencode/agents/**`, `.opencode/config/**`, `.opencode/profiles/**`, `AGENTS.md`, `openspec/**`, connection docs, `package.json`, `.gitattributes` (with the managed block that keeps the bootstrap and the lock file on LF) | tracked                            |
+| Restorable universal | `scripts/ai/**`, `.opencode/plugins/ai-agent-manager.js`, `tests/ai/**` (only with `--with-tests`)                                                                                                                             | ignored, restored by the bootstrap |
+| Generated            | `.opencode/opencode.jsonc`, root `opencode.jsonc` with the generated marker                                                                                                                                                    | ignored                            |
+| Local                | `.opencode/runtime/**`, `.opencode/local.json`, `.opencode/node_modules`, `.opencode/package*.json`, `.opencode/bun.lock*`, `.opencode/.gitignore`                                                                             | ignored                            |
 
 The managed block in `.gitignore` (between `# >>> ai-agent-manager (managed)` and `# <<< ai-agent-manager`) is regenerated from the mode of the lock file. In `pinned` mode it also lists the restorable and generated paths. A root `opencode.jsonc` without the marker is never ignored and never touched. The whole `.opencode` folder is never ignored.
 
@@ -36,7 +76,7 @@ node scripts/ai/ai-agent.mjs git status
 
 ## What the host commits
 
-- Always: the lock file, the bootstrap, `.gitattributes` (it holds the managed block that keeps the bootstrap on LF), its own agents, registries and profiles in `.opencode/agents`, `.opencode/config` and `.opencode/profiles`, `AGENTS.md`, `openspec/`, and `package.json` (it gets the `ai-agent` and `ai:prepare` scripts).
+- Always: the lock file, the bootstrap, `.gitattributes` (it holds the managed block that keeps the bootstrap and the lock file on LF), its own agents, registries and profiles in `.opencode/agents`, `.opencode/config` and `.opencode/profiles`, `AGENTS.md`, `openspec/`, and `package.json` (it gets the `ai-agent` and `ai:prepare` scripts).
 - In `vendored` mode also the engine and the plugin.
 - Never: `.opencode/runtime/`, `.opencode/local.json`, `.opencode/opencode.jsonc`, secrets.
 
@@ -48,7 +88,7 @@ Version 1, extra fields are allowed:
 { lockVersion, name, version, commit, ref, remote, withTests, gitMode, submodule, files }
 ```
 
-`commit` and `remote` are required for `pinned`. The `remote` address is recorded without credentials and only for `http(s)`, `ssh` and `git@` remotes. `files` lists every managed file with its sha256.
+`commit` and `remote` are required for `pinned` and `submodule`; `submodule` is required for `submodule`. In that mode `files` lists the seeds, the launcher (kind `launcher`) and the bootstrap with their sha256 and no engine file: the pinned submodule commit is the integrity of the engine. The `remote` address is recorded without credentials and only for `http(s)`, `ssh` and `git@` remotes. `files` lists every managed file with its sha256.
 
 `submodule` is optional. When `install --from` gets a folder that is registered as a submodule of the host (its path is listed in `.gitmodules`), the lock file records the relative path with forward slashes. `ai-agent version`, `doctor` and `git status` then show the submodule, whether it is initialised and whether its `HEAD` equals the locked commit. If it does not, the message says how to fix it: `git -C <path> checkout <commit>`, or `ai-agent install --from <path>` to pin the new commit. The submodule path is never put into the managed ignore block.
 
@@ -127,7 +167,7 @@ node <manager-clone>/scripts/ai/ai-agent.mjs --root <host> install --from <manag
 
 `install --from` rewrites the lock file (new commit, version and hashes). In `pinned` mode nothing else becomes tracked. The host reviews and commits the lock file and the bootstrap. The full procedure is in [updating.md](updating.md).
 
-With a submodule, the update is: `git -C <submodule-dir> fetch --tags origin main`, check that the new tag is annotated and reachable from `origin/main`, `git -C <submodule-dir> checkout --detach v<new>`, then `install --from <submodule-dir> --version <new>`. The host commits the changed submodule pointer together with the lock file.
+With a submodule, the update is: `git -C <submodule-dir> fetch --tags origin main`, check that the new tag is annotated, reachable from `origin/main` and that its manifest version equals the tag, `git -C <submodule-dir> checkout --detach v<new>`, then `install --from <submodule-dir> --version <new> --dry-run` and the same command without `--dry-run`. In the submodule mode the real install rewrites only the lock file, seed updates and the setup. The host commits the changed submodule pointer together with the lock file.
 
 ## Rollback
 
@@ -135,7 +175,7 @@ Run `node scripts/ai/ai-agent.mjs install --rollback`, or restore the previous l
 
 ## Host checks
 
-The host's own linter, formatter and test runner must not process the manager. Exclude the submodule folder, the copied `scripts/ai`, `.opencode/plugins/ai-agent-manager.js` and, with `--with-tests`, `tests/ai`. The managed `.gitignore` block hides the engine from Git but not from tools that ignore `.gitignore`. A test command such as `node --test` without paths would run the manager tests: give it explicit paths of the host's own tests.
+The host's own linter, formatter and test runner must not process the manager. Exclude the submodule folder (in the submodule mode that is all: no copies exist). In the copy modes also exclude the copied `scripts/ai`, `.opencode/plugins/ai-agent-manager.js` and, with `--with-tests`, `tests/ai`. The managed `.gitignore` block hides the copies from Git but not from tools that ignore `.gitignore`. A test command such as `node --test` without paths would run the manager tests: give it explicit paths of the host's own tests.
 
 ## Removal
 
@@ -149,7 +189,7 @@ The host's own linter, formatter and test runner must not process the manager. E
 - the managed `.gitignore` block (after that, `.opencode/local.json` is no longer ignored, and the command says so);
 - `.opencode/runtime`: kept with `--keep-runtime`; `--export-stats <file>` first writes the statistics as JSON to that new file, which must be outside `.opencode/runtime`. Files that you put into `.opencode/runtime` yourself are kept and listed (the folder stays), while the manager's own files and `backups` are removed: keep your backups elsewhere.
 
-Seed files (own agents, registries and profiles), `.opencode/local.json`, `AGENTS.md`, OpenSpec and every other project file are never removed. The command does not remove the submodule: it prints `git submodule deinit -f <path>` and `git rm -f <path>`, and you delete `.git/modules/<path>`. After `git rm`, check `.gitmodules`: if no section is left, remove the file with `git rm -f .gitmodules`; remove an empty parent folder such as `tools/` only after asking. It commits and unstages nothing. The older `uninstall --yes` keeps its meaning of v0.1.0. Run the command with the engine of the manager folder, not with the copy it deletes: `node <engine-dir>/scripts/ai/ai-agent.mjs --root <host> uninstall --managed`. Short prompt and steps: [../prompts/REMOVE.en.md](../prompts/REMOVE.en.md).
+Seed files (own agents, registries and profiles), `.opencode/local.json`, `AGENTS.md`, OpenSpec and every other project file are never removed. In the submodule mode there are no managed engine files: the plan lists the plugin launcher, the bootstrap and the lock file. The command does not remove the submodule: it prints `git submodule deinit -f <path>` and `git rm -f <path>`, and you delete `.git/modules/<path>`. After `git rm`, check `.gitmodules`: if no section is left, remove the file with `git rm -f .gitmodules`; remove an empty parent folder such as `tools/` only after asking. It commits and unstages nothing. The older `uninstall --yes` keeps its meaning of v0.1.0. Run the command with the engine of the manager folder, not with the copy it deletes: `node <engine-dir>/scripts/ai/ai-agent.mjs --root <host> uninstall --managed`. Short prompt and steps: [../prompts/REMOVE.en.md](../prompts/REMOVE.en.md).
 
 ## Related
 

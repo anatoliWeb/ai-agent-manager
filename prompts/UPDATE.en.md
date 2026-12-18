@@ -9,8 +9,9 @@ These are the full instructions for an AI coding agent. A user starts them with 
 - `<stable-tag>`: the target stable release tag, for example `v1.3.0`.
 - `<x.y.z>`: the same version without the letter `v`.
 - `<old-commit>`: the commit of the manager that is installed now.
+- `<ai-agent>`: the command that runs the manager from `<project-dir>`. In the submodule mode (`gitMode` `submodule` in the lock) it is `node <submodule-dir>/scripts/ai/ai-agent.mjs --root .`, because the host keeps no copy of the engine. In the copy modes `pinned` and `vendored` it is `node scripts/ai/ai-agent.mjs`.
 
-The official repository is `https://github.com/anatoliWeb/ai-agent-manager.git`. Run every `ai-agent` command from `<project-dir>` as `node scripts/ai/ai-agent.mjs <command>`.
+The official repository is `https://github.com/anatoliWeb/ai-agent-manager.git`. Run every `ai-agent` command from `<project-dir>` as `<ai-agent> <command>`.
 
 ## Source and safety
 
@@ -29,11 +30,11 @@ The official repository is `https://github.com/anatoliWeb/ai-agent-manager.git`.
 Run from `<project-dir>`:
 
 ```text
-node scripts/ai/ai-agent.mjs version
-node scripts/ai/ai-agent.mjs doctor
+<ai-agent> version
+<ai-agent> doctor
 ```
 
-Note from the output (and from the lock file `.opencode/ai-agent-manager.lock.json`): `version`, `commit`, `gitMode` (`vendored` or `pinned`; a lock of v0.1.0 has no `gitMode`, which means `vendored`) and `submodule` (the path of the manager submodule, if any). Also note the versions of Node.js and OpenCode (`node --version`, `opencode --version`). If there is no lock file, the manager is not installed: tell the user and use `INSTALL.en.md`.
+Note from the output (and from the lock file `.opencode/ai-agent-manager.lock.json`): `version`, `commit`, `gitMode` (`vendored`, `pinned` or `submodule`; a lock of v0.1.0 has no `gitMode`, which means `vendored`) and `submodule` (the path of the manager submodule, if any). Also note the versions of Node.js and OpenCode (`node --version`, `opencode --version`). If there is no lock file, the manager is not installed: tell the user and use `INSTALL.en.md`.
 
 If the lock has no `submodule`, ask the user where the local clone of the manager is (or where to put one). That directory is `<submodule-dir>` for the rest of this file. If there is no clone, create one with `git clone https://github.com/anatoliWeb/ai-agent-manager.git <submodule-dir>` (outside the host is allowed).
 
@@ -83,10 +84,10 @@ The field `compat` has `node` (for example `>=20`) and `opencode` (for example `
 
 ## Step 6: Check the host before the update
 
-- `node scripts/ai/ai-agent.mjs doctor` and `node scripts/ai/ai-agent.mjs validate` before the update. Report any `FAIL`; ask the user whether to go on.
+- `<ai-agent> doctor` and `<ai-agent> validate` before the update. Report any `FAIL`; ask the user whether to go on.
 - `git status --short` in `<project-dir>`: ask the user to commit or stash unrelated work, so that the changes of the update are easy to see.
 - Record the current states: `<old-commit>` from the lock file (the field `commit`) and `git -C <submodule-dir> rev-parse HEAD`.
-- `node scripts/ai/ai-agent.mjs version` shows the number of locally modified managed files. If the engine files were changed in the host, the installer reports them as conflicts. Do not overwrite them without asking.
+- `<ai-agent> version` shows the number of locally modified managed files. If the engine files were changed in the host, the installer reports them as conflicts. Do not overwrite them without asking.
 
 ## Step 7: Check out the target tag and run a dry run
 
@@ -104,7 +105,7 @@ git -C <submodule-dir> status --short
 node <submodule-dir>/scripts/ai/ai-agent.mjs --root <project-dir> install --from <submodule-dir> --version <x.y.z> --dry-run
 ```
 
-Read the whole plan: what would be created, updated, deleted or kept, and the conflicts. If the plan lists conflicts, or the exit code is not 0, stop and ask the user. Do not add `--force`.
+Read the whole plan: what would be created, updated, deleted or kept, and the conflicts. In the submodule mode the plan touches only the lock file, seed updates and the setup (the launcher and the bootstrap change only when the new version ships other ones), and the installer refuses a submodule with uncommitted changes or a `HEAD` that is not the release tag `v<x.y.z>`. If the plan lists conflicts, or the exit code is not 0, stop and ask the user. Do not add `--force`.
 
 ## Step 8: Back up and keep local files
 
@@ -126,30 +127,38 @@ Report the output, including the backup path and the line `installed: done` or `
 
 Follow the migration notes of the changelog that you read in Step 5. Always check these:
 
-- A host of v0.1.0 has no `gitMode` in its lock file. After the update it stays in `vendored` mode: the engine files remain tracked by Git, and `--git-mode pinned` cannot change an existing lock. Explain the difference to the user: in `vendored` mode the host tracks the engine, in `pinned` mode the engine is restored from the pinned version and ignored. Do not switch on your own. If the user wants `pinned`, first run the dry run `node scripts/ai/ai-agent.mjs git untrack`, read it, and run `git untrack --yes --from <submodule-dir>` only with the user's confirmation. It never commits.
+- A host of v0.1.0 has no `gitMode` in its lock file. After the update it stays in `vendored` mode: the engine files remain tracked by Git, and `--git-mode pinned` cannot change an existing lock. Explain the difference to the user: in `vendored` mode the host tracks the engine, in `pinned` mode the engine is restored from the pinned version and ignored. Do not switch on your own. If the user wants `pinned`, first run the dry run `<ai-agent> git untrack`, read it, and run `git untrack --yes --from <submodule-dir>` only with the user's confirmation. It never commits.
 - A host that uses a plain clone (the lock file has no `submodule`) and was installed with v0.1.0 stays `vendored` as well; `ai-agent git untrack` converts it to `pinned` (dry run first, `--yes` only with the user's confirmation).
 - New settings or environment variables named in the changelog: tell the user, change nothing without the request.
 - A statistics default or another default that changed: tell the user how to keep the old behaviour.
-- If the host has no `submodule` in its lock file and the user wants one, that is a separate decision: do not do it as part of the update.
+- Migration of a `pinned` or `vendored` host to the submodule mode (the host keeps no copy of the engine any more): it is a separate decision of the user, never part of the update. Precondition: the manager is a registered submodule of the host (`.gitmodules` lists it), initialised and checked out at the stable tag of Step 7. Run the dry run, read the whole plan (the deleted engine copies, the replaced plugin, the migration line), and ask for the go-ahead:
+
+  ```text
+  node <submodule-dir>/scripts/ai/ai-agent.mjs --root <project-dir> install --from <submodule-dir> --version <x.y.z> --git-mode submodule --dry-run
+  ```
+
+  Without `--yes` the migration only prints the plan and exits with 2. If an engine copy differs from the lock, the command stops and changes nothing: show the files to the user. With the go-ahead, run the same command with `--yes` instead of `--dry-run`. It writes a backup of everything it removes under `.opencode/runtime/backups/`, deletes the copies of `scripts/ai` and `tests/ai`, replaces the copied plugin with the one-line launcher, rewrites the lock file (`gitMode` `submodule`) and the managed blocks, updates the `ai-agent` script of `package.json`, and removes the tracked copies from the Git index (`git rm --cached`; nothing is committed). From then on `<ai-agent>` means `node <submodule-dir>/scripts/ai/ai-agent.mjs --root .`. The way back is `install --rollback` (it restores the copies, the plugin, the lock and the index entries).
+
+- If the host has no `submodule` in its lock file and the user wants one, the submodule must be added first (`INSTALL.en.md`, Step 4); then migrate as above.
 
 ## Step 11: Check the result
 
 ```text
 node .opencode/ai-agent-bootstrap.mjs --check
-node scripts/ai/ai-agent.mjs doctor
-node scripts/ai/ai-agent.mjs validate
-node scripts/ai/ai-agent.mjs version
-node scripts/ai/ai-agent.mjs status
+<ai-agent> doctor
+<ai-agent> validate
+<ai-agent> version
+<ai-agent> status
 ```
 
-Report problems with the exact output (the `FAIL` and `WARN` lines and the `error:` lines). Compare the result with Step 6. If the user uses the web panel, check that `node scripts/ai/ai-agent.mjs web status` works, and tell the user to restart the panel and OpenCode so that they load the new code. Also review `git status --short`: the expected changes are the submodule pointer, the lock file, the bootstrap, possibly `package.json`, `.gitignore` and `.gitattributes` (the managed block of `.gitattributes` keeps the bootstrap on LF line endings; it appears when an older host is updated for the first time).
+Report problems with the exact output (the `FAIL` and `WARN` lines and the `error:` lines). Compare the result with Step 6. If the user uses the web panel, check that `<ai-agent> web status` works, and tell the user to restart the panel and OpenCode so that they load the new code. Also review `git status --short`: the expected changes are the submodule pointer, the lock file, the bootstrap, possibly `package.json`, `.gitignore` and `.gitattributes` (the managed block of `.gitattributes` keeps the bootstrap and the lock file on LF line endings; it appears when an older host is updated for the first time).
 
 ## Step 12: Roll back if needed
 
-Offer the rollback if a check fails or the user asks. The rollback restores the installed files and the lock file and keeps `.opencode/local.json` as it is:
+Offer the rollback if a check fails or the user asks. The rollback restores the installed files and the lock file and keeps `.opencode/local.json` as it is. In the submodule mode there is no engine to restore, so the second command is what puts the engine back. After a migration (Step 10) the rollback also restores the engine copies and the plugin:
 
 ```text
-node scripts/ai/ai-agent.mjs install --rollback
+<ai-agent> install --rollback
 git -C <submodule-dir> checkout --detach <old-commit>
 ```
 

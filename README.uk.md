@@ -6,7 +6,7 @@ ai-agent-manager це інструмент для [OpenCode](https://opencode.ai
 
 Менеджер не залежить від вендора. Провайдери, моделі, профілі й ролі це файли даних. GPT і Claude лише поточні початкові записи. Джерело доступних провайдерів, моделей і їхніх метаданих це OpenCode. Менеджер нічого з цього не вигадує й не веде обліку вартості чи підписок.
 
-Реліз: 0.2.2. Ліцензія: власник ще не обрав; рекомендація MIT у [docs/uk/license.md](docs/uk/license.md).
+Реліз: 0.2.3. Ліцензія: [MIT](LICENSE), copyright (c) 2026 anatoliWeb. Ліцензії третіх сторін: [docs/uk/license.md](docs/uk/license.md).
 
 ## Швидкий старт
 
@@ -30,6 +30,8 @@ ai-agent-manager це інструмент для [OpenCode](https://opencode.ai
 Видали AI Agent Manager із цього проєкту. Дотримуйся інструкцій за адресою https://raw.githubusercontent.com/anatoliWeb/ai-agent-manager/main/prompts/REMOVE.uk.md
 ```
 
+Промпт встановлення рекомендує режим Git-субмодуля: проєкт відстежує `.gitmodules`, зафіксований коміт субмодуля, lock-файл, малий bootstrap, однорядковий launcher плагіна й власні ролі, конфігурацію та профілі. Копії `scripts/ai` і `tests/ai` у ньому немає: рушій працює із субмодуля.
+
 Короткий промпт лише вказує агентові на інструкції в гілці `main`. Агент усе одно перевіряє джерело, показує свій план, питає перед будь-якою зміною й встановлює чи оновлює менеджер лише із закріпленого стабільного тега релізу (анотований тег `vMAJOR.MINOR.PATCH`, досяжний з `main`, версія маніфесту якого дорівнює тегу).
 
 Інструкції в `main` можуть змінюватися між релізами, тож прочитайте файл промпта, якщо хочете точно знати, що робитиме агент. Код самого менеджера ніколи не береться з `main`: він береться з тега, який агент перевірив і показує вам. Довгі ручні команди лежать у розділі [Підключення до проєкту](#підключення-до-проєкту).
@@ -37,7 +39,7 @@ ai-agent-manager це інструмент для [OpenCode](https://opencode.ai
 ## Вимоги
 
 - Node.js 20 або новіший.
-- OpenCode 1.x. Перевірено на 1.18.3. Адаптер для OpenCode V1 лежить у `scripts/ai/lib/adapter`. Нове покоління OpenCode потребує нового адаптера й поки не підтримується.
+- OpenCode 1.x. Перевірено на 1.18.3. Адаптер для OpenCode V1 лежить у `scripts/ai/lib/adapter`. OpenCode Desktop і CLI 2.x не підтримуються: адаптера немає, і менеджер відмовляє їм точним повідомленням ([docs/uk/opencode-compatibility.md](docs/uk/opencode-compatibility.md)).
 - Git (потрібен `doctor`, промпту відновлення й закріпленій Git-інтеграції).
 - Менеджер не має залежностей часу виконання. `npm install` потрібен лише для перевірок лінтера й форматера.
 
@@ -137,23 +139,27 @@ node scripts/ai/ai-agent.mjs web stop
 | Оновлення    | [prompts/UPDATE.en.md](prompts/UPDATE.en.md)   | [prompts/UPDATE.uk.md](prompts/UPDATE.uk.md)   |
 | Видалення    | [prompts/REMOVE.en.md](prompts/REMOVE.en.md)   | [prompts/REMOVE.uk.md](prompts/REMOVE.uk.md)   |
 
-Інструкції встановлення рекомендують Git-субмодуль: агент знаходить найновіший стабільний тег, перевіряє його, додає менеджер як субмодуль (типовий шлях `tools/ai-agent-manager`), переходить на тег, робить пробний запуск, встановлює, перевіряє, які провайдери й моделі реально існують, пропонує профіль і перевіряє стан Git. Тоді господар комітить `.gitmodules`, вказівник субмодуля (зафіксований коміт), lock-файл і bootstrap.
+Інструкції встановлення рекомендують режим Git-субмодуля (`submodule`, без копії рушія): агент знаходить найновіший стабільний тег, перевіряє його, додає менеджер як субмодуль (типовий шлях `tools/ai-agent-manager`), переходить на тег, робить пробний запуск, встановлює, перевіряє, які провайдери й моделі реально існують, пропонує профіль і перевіряє стан Git. Тоді господар комітить `.gitmodules`, вказівник субмодуля (зафіксований коміт), lock-файл, bootstrap, однорядковий launcher плагіна `.opencode/plugins/ai-agent-manager.js` і власні `.opencode/agents`, `.opencode/config` та `.opencode/profiles`. `scripts/ai` і `tests/ai` у господаря не копіюються; тести менеджера виконуються всередині субмодуля.
 
-Вручну, з каталогу проєкту. `--root` вибирає проєкт-господар, `--from` вказує на локальний клон (або субмодуль) цього репозиторію, а `--version` відмовляє, якщо версія в маніфесті клону інша.
+Вручну, з каталогу проєкту. `--root` вибирає проєкт-господар, `--from` вказує на субмодуль (або інший локальний клон) цього репозиторію, а `--version` відмовляє, якщо версія в маніфесті клону інша. Це звичайні виклики `node` і `git`, тож вони не залежать від npm, pnpm чи yarn.
 
 ```powershell
 git submodule add https://github.com/anatoliWeb/ai-agent-manager.git tools/ai-agent-manager
-git -C tools/ai-agent-manager checkout --detach v0.2.2
-node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.2 --dry-run
-node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.2
-node scripts/ai/ai-agent.mjs doctor
-node scripts/ai/ai-agent.mjs validate
-node scripts/ai/ai-agent.mjs git status
+git -C tools/ai-agent-manager checkout --detach v0.2.3
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.3 --dry-run
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.3
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . doctor
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . validate
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . git status
 ```
 
-Без субмодуля клонуйте репозиторій поруч із проєктом і вказуйте цей каталог у `--from`. Перш ніж довіряти тегу, перевірте, що він анотований, досяжний з `origin/main` і що версія в його `scripts/ai/manifest.json` дорівнює тегу; точні команди є у файлах інструкцій.
+Замість `v0.2.3` і `0.2.3` підставте тег релізу, який встановлюєте. Якщо в господаря є `package.json`, встановлювач додає скрипти `ai-agent` (`node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root .`) і `ai:prepare`; запускайте їх своїм менеджером пакетів, наприклад `npm run ai-agent -- doctor` або `pnpm ai-agent doctor`. Без `package.json` він пропускає скрипти й ніколи не створює цей файл.
 
-Що робить `install`:
+Господар, що вже працює в режимі `pinned` або `vendored`, переходить на режим субмодуля командою `install --from tools/ai-agent-manager --version <x.y.z> --git-mode submodule`: спершу пробний запуск, потім `--yes` (вона робить резервну копію, видаляє копії рушія, нічого не комітить, а `install --rollback` її скасовує). Докладно: [docs/uk/git-integration.md](docs/uk/git-integration.md#міграція-господаря-pinned-або-vendored).
+
+Без субмодуля (господар не є Git-репозиторієм або не хоче субмодуля) клонуйте репозиторій поруч із проєктом і вказуйте цей каталог у `--from`; це встановлює в режимах копіювання, описаних нижче. Перш ніж довіряти тегу, перевірте, що він анотований, досяжний з `origin/main` і що версія в його `scripts/ai/manifest.json` дорівнює тегу; точні команди є у файлах інструкцій.
+
+Що робить `install` у режимах копіювання (`pinned`, `vendored`; у режимі субмодуля з рушія нічого не копіюється):
 
 - Файли рушія (`scripts/ai/**`, `.opencode/plugins/**`) керовані. Їх копіюють і оновлюють. Файл, який змінив проєкт, не перезаписується ніколи: його показано як конфлікт, і команда завершується кодом 1. `--force` перезаписує після резервної копії.
 - Насіннєві файли (`.opencode/config/`, `.opencode/profiles/`, `.opencode/agents/`) копіюються лише за відсутності. Змінена копія зберігається. Незмінена оновлюється.
@@ -165,9 +171,11 @@ node scripts/ai/ai-agent.mjs git status
 
 `ai-agent version` друкує встановлену версію, джерело з lock-файла й кількість локально змінених керованих файлів.
 
-### Закріплена Git-інтеграція
+### Режими Git
 
-Проєкт без lock-файла встановлюється в режимі `pinned`. Проєкт комітить lock-файл, bootstrap `.opencode/ai-agent-bootstrap.mjs` і власні ролі, налаштування та файли OpenSpec. Рушій (`scripts/ai/**` і плагін) та згенеровані файли відновлюються із закріпленої версії й ігноруються Git. Проєкт, встановлений версією 0.1.0, лишається в режимі `vendored` (рушій відстежується), доки ви не виконаєте `ai-agent git untrack --yes`.
+`submodule` (рекомендований, див. вище), `pinned` і `vendored` це альтернативи; один проєкт використовує один режим, а встановлювач відмовляє в режимі копіювання поруч із зареєстрованим субмодулем. Режим це поле `gitMode` lock-файла.
+
+Проєкт без lock-файла й без зареєстрованого субмодуля встановлюється в режимі `pinned`. Проєкт комітить lock-файл, bootstrap `.opencode/ai-agent-bootstrap.mjs` і власні ролі, налаштування та файли OpenSpec. Рушій (`scripts/ai/**` і плагін) та згенеровані файли відновлюються із закріпленої версії й ігноруються Git. Проєкт, встановлений версією 0.1.0, лишається в режимі `vendored` (рушій відстежується), доки ви не виконаєте `ai-agent git untrack --yes` (перехід на `pinned`) або не перейдете на режим субмодуля.
 
 ```powershell
 node scripts/ai/ai-agent.mjs git status
@@ -185,7 +193,7 @@ node .opencode/ai-agent-bootstrap.mjs
 - Менеджер не зберігає секретів. Логіни провайдерів лишаються в OpenCode.
 - Supervised-сервер слухає лише loopback-адресу. Не-loopback адреса відхиляється, якщо тест не задав `AI_OPENCODE_ALLOW_REMOTE_BIND=1`.
 - Вебпанель слухає лише loopback-адресу, перевіряє заголовок `Host`, потребує токена для кожного запису й не повертає секретів, промптів чи вмісту файлів. Токен захищає від інших вебсторінок і DNS rebinding, а не від іншого облікового запису операційної системи на тому самому комп'ютері: панель це локальний інструмент для одного користувача.
-- AI Advisor надсилає лише зведені числа, лише з вашої дії, і запускає модель у порожньому каталозі з ізольованою конфігурацією OpenCode та агентом без інструментів.
+- AI Advisor надсилає лише зведені числа, лише з вашої дії, і запускає модель у порожньому каталозі зі справжніми глобальними провайдерами й авторизацією OpenCode. Без інструментів вона лишається завдяки окремому для кожного запуску агентові з забороненими всіма дозволами, вбудованій конфігурації із забороною на верхньому рівні, MCP-серверам, вимкненим за іменем, і вимкненій конфігурації проєкту; ваш глобальний `AGENTS.md` усе ще потрапляє до моделі ([docs/uk/advisor.md](docs/uk/advisor.md)).
 - Bootstrap перевіряє коміт і контрольні суми, перш ніж записати файл.
 - Файли в `.opencode/runtime/` і `.opencode/local.json` локальні й не мають потрапляти в коміт.
 - Докладно: [docs/uk/security.md](docs/uk/security.md).
@@ -199,31 +207,31 @@ $env:AI_INTEGRATION = "1"; npm run test:integration
 
 - `npm test` запускає юніт-тести (`tests/ai/*.test.mjs`). Вони працюють на тимчасових копіях реєстрів і fake-серверах, без мережі й облікових записів.
 - Інтеграційні тести запускають справжній OpenCode проти локального mock-провайдера. Без `AI_INTEGRATION=1` їх пропускають.
-- Перевірено у версії 0.1.0: Windows-господар з OpenCode у WSL Debian; юніт-тести з fake-серверами; справжній OpenCode проти локального mock-провайдера.
-- Не перевірено: реальні платні запити провайдерів (для релізних тестів жодного не робили), native Linux і macOS, інтерактивний TUI.
+- Перевірено: Windows-господар з OpenCode 1.18.3 у WSL Debian; юніт-тести з fake-серверами; справжній OpenCode проти локального mock-провайдера; плагін, запуск lite і supervised-запуски; в інтерактивному TUI 1.18.3 (псевдотермінал) плагін завантажується, пише статистику й реєструє слоти, а хук lease працює. Матриця й метод: [docs/uk/opencode-compatibility.md](docs/uk/opencode-compatibility.md).
+- Не перевірено: реальні платні запити провайдерів (для релізних тестів жодного не робили), native Linux і macOS, конфлікт lease, черга слотів і запит дозволу всередині сесії TUI, OpenCode Desktop і CLI 2.x (не підтримуються).
 
 Таблиці доказів і перелік тестових файлів: [docs/uk/verification.md](docs/uk/verification.md) і [docs/uk/testing.md](docs/uk/testing.md); короткий англомовний огляд: [docs/testing.md](docs/testing.md).
 
 ## Обмеження
 
-- Native Linux і macOS та інтерактивний TUI не тестувалися.
+- Native Linux і macOS не тестувалися. В інтерактивному TUI перевірено лише завантаження плагіна (статистика, реєстрація слотів, хук lease); конфлікт lease, черга слотів і запит дозволу всередині сесії TUI не перевірялися.
 - Глобального ліміту для кількох координаторів немає.
 - Завислу команду оболонки, запущену самим OpenCode, не виявляє.
 - Блокування файлів не охоплюють `bash`.
-- Адаптер є лише для OpenCode 1.x.
+- Підтримка OpenCode: лише 1.x. Її перевірено на 1.18.3 (CLI у WSL; плагін, запуски lite і supervised; завантаження плагіна в TUI). OpenCode Desktop і CLI 2.x НЕ підтримуються: адаптера немає, і менеджер відмовляє їм точним повідомленням (перевірено на 2.5.1). 2.x читає лише `AGENTS.md` проєкту, `instructions`, файли ролей і конфігурацію з `apply --force`; плагін, статистика, слоти й lease там не працюють ([docs/uk/opencode-compatibility.md](docs/uk/opencode-compatibility.md)).
 - Один екземпляр менеджера обслуговує один проєкт. Центральної панелі для кількох проєктів і спільної статистики між проєктами немає.
 - Нічого не оптимізується автоматично. Рекомендації аналітики й AI Advisor це пропозиції; нічого не змінюється без вашого підтвердження. Адаптивної маршрутизації й бібліотеки економії токенів немає, і в цьому релізі їх не планують.
 - Вебпанель це локальний інструмент для одного користувача: її токен не захищає від іншого облікового запису операційної системи на тому самому комп'ютері ([docs/uk/security.md](docs/uk/security.md#вебпанель)).
 - `opencode models` і `opencode providers list` можуть працювати повільно; команди, що їх викликають (`doctor`, `models --check`, `providers --check`, advisor), на них чекають.
 - Режим `pinned` потребує Git і мережі (або кешу, субмодуля чи `--from`) на новому комп'ютері.
-- Рушій має лежати в `scripts/ai/`, а плагін у `.opencode/plugins/` проєкту.
+- У режимах копіювання (`pinned`, `vendored`) рушій лежить у `scripts/ai/`, а плагін у `.opencode/plugins/` проєкту. У режимі субмодуля рушій лежить у субмодулі, а `.opencode/plugins/ai-agent-manager.js` це launcher.
 
 Відкриті й заплановані задачі зі станом кожної: [openspec/changes/roadmap-after-v0-1/tasks.md](openspec/changes/roadmap-after-v0-1/tasks.md). Вимоги OpenSpec лежать у [openspec/specs](openspec/specs); історія зміни, що створила менеджер, у [docs/history](docs/history).
 
 ## Документація
 
 - [docs/uk/README.md](docs/uk/README.md): повна документація українською (індекс).
-- [docs/uk/installation.md](docs/uk/installation.md), [docs/uk/configuration.md](docs/uk/configuration.md), [docs/uk/updating.md](docs/uk/updating.md), [docs/uk/git-integration.md](docs/uk/git-integration.md), [docs/uk/commands.md](docs/uk/commands.md), [docs/uk/models-and-profiles.md](docs/uk/models-and-profiles.md), [docs/uk/statistics.md](docs/uk/statistics.md), [docs/uk/analytics.md](docs/uk/analytics.md), [docs/uk/advisor.md](docs/uk/advisor.md), [docs/uk/web-panel.md](docs/uk/web-panel.md), [docs/uk/architecture.md](docs/uk/architecture.md), [docs/uk/troubleshooting.md](docs/uk/troubleshooting.md), [docs/uk/security.md](docs/uk/security.md), [docs/uk/examples.md](docs/uk/examples.md), [docs/uk/license.md](docs/uk/license.md), [docs/uk/testing.md](docs/uk/testing.md).
+- [docs/uk/installation.md](docs/uk/installation.md), [docs/uk/configuration.md](docs/uk/configuration.md), [docs/uk/updating.md](docs/uk/updating.md), [docs/uk/git-integration.md](docs/uk/git-integration.md), [docs/uk/commands.md](docs/uk/commands.md), [docs/uk/models-and-profiles.md](docs/uk/models-and-profiles.md), [docs/uk/statistics.md](docs/uk/statistics.md), [docs/uk/analytics.md](docs/uk/analytics.md), [docs/uk/advisor.md](docs/uk/advisor.md), [docs/uk/web-panel.md](docs/uk/web-panel.md), [docs/uk/architecture.md](docs/uk/architecture.md), [docs/uk/troubleshooting.md](docs/uk/troubleshooting.md), [docs/uk/security.md](docs/uk/security.md), [docs/uk/opencode-compatibility.md](docs/uk/opencode-compatibility.md), [docs/uk/examples.md](docs/uk/examples.md), [docs/uk/license.md](docs/uk/license.md), [docs/uk/testing.md](docs/uk/testing.md).
 - [docs/README.md](docs/README.md): індекс англійською.
 - [prompts/INSTALL.uk.md](prompts/INSTALL.uk.md), [prompts/UPDATE.uk.md](prompts/UPDATE.uk.md), [prompts/REMOVE.uk.md](prompts/REMOVE.uk.md) та їхні англійські пари `*.en.md`: інструкції для AI-агента.
 - [CHANGELOG.md](CHANGELOG.md), [docs/uk/CHANGELOG.md](docs/uk/CHANGELOG.md), [.env.example](.env.example).

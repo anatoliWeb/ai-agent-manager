@@ -2,6 +2,53 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.3] - 2026-12-18
+
+### Added
+
+- Git mode `submodule` (`gitMode` of the lock file): the host keeps the manager as a submodule at a pinned commit and no copy of `scripts/ai/**` or `tests/ai/**`. The host tracks `.gitmodules`, the submodule pointer, the lock file, the bootstrap, a one-line plugin launcher `.opencode/plugins/ai-agent-manager.js` and its own agents, config and profiles. The root of the host is found from inside the submodule, `pinned` and `vendored` hosts migrate with `install --from <submodule> --version <x.y.z> --git-mode submodule` (dry run first, `--yes` to apply, `install --rollback` to undo), and `uninstall --managed` removes the files of this mode. See [docs/git-integration.md](docs/git-integration.md).
+- The MIT licence: the file `LICENSE`, the field `license` of `package.json` and the documentation ([docs/license.md](docs/license.md)).
+- [docs/opencode-compatibility.md](docs/opencode-compatibility.md): a measured matrix of OpenCode CLI 1.18.3, CLI 2.5.1 and the TUI, what works on 2.x without an adapter, and how the manager starts OpenCode.
+- Outcome instructions for the coordinator in the seed role files (`task begin`, `accept`, `reject`, `fail` after the acceptance criteria are checked). The orchestrator got one narrow allow rule: `npm run ai-agent -- task *`.
+
+### Changed
+
+- The AI Advisor uses the providers, plugins and login of your real global OpenCode configuration, so a provider that you defined only globally works. The call still runs in an empty temporary folder and has no tools: a per-run agent with every permission and tool denied, an inline configuration with a top-level deny, MCP servers switched off by name, `OPENCODE_DISABLE_PROJECT_CONFIG=1`, and inherited `OPENCODE_*` configuration variables removed. Providers defined only by the project's OpenCode files are not passed unless the new setting `advisor.projectProviders` (`AI_ADVISOR_PROJECT_PROVIDERS`, off by default) is on; then only entries with `{env:...}` or `{file:...}` references are passed. This replaces the isolated configuration directory of v0.2.0. See [docs/advisor.md](docs/advisor.md).
+- Hardening of the AI Advisor after the review and the audit:
+  - the tool-less agent is verified before the request with `opencode debug agent`, and the event stream of the run is checked for tool events; a failure stops the run with `advisor-unsafe` and nothing is sent or recorded;
+  - the discovery of MCP servers and the model listing fail closed: if `opencode debug config` or `opencode models` cannot be read, the run is refused with `environment-unavailable` instead of going on; an inline configuration over about 24 KB is refused with `config-too-large`;
+  - project providers are opt-in (see above), and the detection of literal credentials in a project provider entry is wider (more field names, URL user names, secret query parameters, token-like values, an `npm` or `api` field is refused, and a `baseURL` that would send your stored login to another address is refused);
+  - credential-like variables that are not the provider's own (`*_TOKEN`, `*_SECRET`, `*_PASSWORD`, `GITHUB_*`, `AWS_*` and similar) are removed from the environment of the child process;
+  - the OpenCode session of the advisor is deleted after the run, and the processes that a WSL launcher leaves behind are cleaned up.
+- The pattern of the `auth` class of the error classifier is narrower: text patterns apply only to answers with status 401, 403 or no status, so a 407, a 511 or a 400 whose body mentions a token do not count as `auth`, and "proxy authentication" or "network authentication" is not an authorization failure of the provider.
+- Web panel: the model list of the AI Advisor page is cached for 60 seconds and shared by simultaneous requests, and the `opencode models` process is aborted when the last request that waits for it goes away. An API request that the browser marks as `Sec-Fetch-Site: cross-site` (or `same-site` without a matching `Origin`) is refused with status 403. The advisor errors map to HTTP statuses (see [docs/web-panel.md](docs/web-panel.md)).
+- Role seeds in `.opencode/agents/`: read-only roles deny more forms of the allowed git commands (for example `*--output*`, `*--ext-diff*`, `*--textconv*`), and the roles that edit files ask before they edit `**/scripts/ai/**` and `**/.opencode/**` at any depth.
+- Git submodule mode, hardening after the review:
+  - the submodule path must match `^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$` with no `.` or `..` segment; a path with a space, `%`, `?`, `#`, a quote, `;`, `&`, `$`, a backtick or a bracket is refused before anything is written and makes a lock file invalid;
+  - the bootstrap refuses a `.gitmodules` url that has credentials, a query or a fragment and compares the url exactly with the `remote` of the lock file;
+  - `doctor` reports a submodule `HEAD` that differs from the lock, uncommitted changes to tracked files of the submodule and an uninitialised submodule as `FAIL` (exit code 1) in the `submodule` mode, each with the fix;
+  - the trust model is written down: the launcher imports the plugin of the pinned submodule at every OpenCode start, and there is no verification at load time; the integrity of that code is the pinned commit that the host commits, and `doctor`, `ai-agent version` and `git status` show a moved or edited submodule ([docs/git-integration.md](docs/git-integration.md#trust-model)).
+- A `lite` `run` always reads the OpenCode version live and does not trust the cached value.
+- `scripts/ai/lib/server.mjs` refuses a readiness route that answers with a web page instead of JSON, which is what OpenCode 2.x does.
+
+### Fixed
+
+- A failed OAuth refresh (`token refresh failed`, `refresh token is invalid`, `invalid_grant`) is classified as `auth`.
+- The pages of the web panel no longer wait for the model list of OpenCode; the AI Advisor page and the advisor model in Settings fill that part in when OpenCode answers.
+- The model select of the advisor shows a placeholder and preselects no model.
+- Empty charts show a note instead of empty axes.
+- The provider state `closed` is translated in the Ukrainian interface, and the helper that shows a provider state in words no longer returns the internal name for a state it did not translate.
+- `findRoot` finds the host when a command runs from inside the manager's submodule, with these rules: a folder is taken for the manager's submodule only when its `.git` is a gitlink file whose gitdir contains `/.git/modules/` (a linked worktree under `.git/worktrees/` is not a submodule), it has `scripts/ai/manifest.json` and it has no `.opencode/ai-agent-manager.lock.json`; so a host that is itself a submodule of a monorepo (it has a lock file) resolves to itself. The superproject of the manager's submodule is used only when it has a lock file or `.opencode/config/defaults.json`, or when the submodule is the running engine (the first install); otherwise the root of the running engine is used, so a standalone engine started inside an unrelated project's submodule writes nothing there.
+- An outcome id that comes from a replayed record is accepted only when it has the expected prefix and the characters `A-Za-z0-9:_.-` (up to 200); otherwise a new id with a random suffix is made.
+- Smaller findings of the review (wording of messages, tests) were fixed as well.
+- Lint findings of stricter configurations: `no-useless-assignment` and `preserve-caught-error`.
+
+### Notes
+
+- OpenCode 2.x (Desktop and CLI, checked on 2.5.1) is not supported: there is no adapter, and the manager refuses it with an exact message.
+- The answer of the AI Advisor with a real provider was not verified: the authorizations on the test machine had expired. The isolation was verified against a real OpenCode 1.18.3 and a mock provider.
+- Native Linux and macOS were not tested.
+
 ## [0.2.2] - 2026-12-18
 
 Patch release found while updating the first host project from the pinned version.
@@ -92,6 +139,7 @@ First standalone release. The code was extracted from a private project and has 
 - Not verified: native Linux and macOS, the interactive TUI, real paid provider requests.
 - Known limitations are listed in [README.md](README.md#limitations).
 
+[0.2.3]: https://github.com/anatoliWeb/ai-agent-manager/releases/tag/v0.2.3
 [0.2.2]: https://github.com/anatoliWeb/ai-agent-manager/releases/tag/v0.2.2
 [0.2.1]: https://github.com/anatoliWeb/ai-agent-manager/releases/tag/v0.2.1
 [0.2.0]: https://github.com/anatoliWeb/ai-agent-manager/releases/tag/v0.2.0

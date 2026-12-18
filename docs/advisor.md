@@ -11,6 +11,8 @@ The advisor needs two keys. Both must be on:
 - `analytics.enabled` (`AI_ANALYTICS`), on by default;
 - `advisor.enabled` (`AI_ADVISOR_ENABLED`), off by default.
 
+One more setting is optional: `advisor.projectProviders` (`AI_ADVISOR_PROJECT_PROVIDERS`, off by default) lets the advisor use provider entries that only the host project defines (see below).
+
 ```powershell
 node scripts/ai/ai-agent.mjs config set advisor.enabled true
 ```
@@ -62,13 +64,34 @@ The model receives an allowlisted payload and nothing else:
 
 It never receives code, file contents, prompts or responses of sessions, your notes, task ids that look like paths, environment values or secrets. A test checks the payload against a list of forbidden content. A name that does not look safe is replaced by a placeholder and counted as withheld.
 
-How the model is run: a non-interactive OpenCode call (`opencode run --format json -m <model> --agent ai-advisor`) in an empty temporary directory, so that it can read nothing of the project. The call is isolated from your own OpenCode setup:
+How the model is run: a non-interactive OpenCode call (`opencode run --format json -m <model> --title advisor-<id> --agent ai-advisor-<id>`) in an empty temporary directory, so that it can read nothing of the project. The call uses your real OpenCode setup, so every provider and model that you can already use is available:
 
-- it has its own config directory inside the temporary folder and a minimal config file, so your global OpenCode config, your plugins and your global settings are not loaded;
-- it runs a dedicated agent `ai-advisor` that has no tools and denies every permission;
-- the environment drops the variables `AI_*` of the manager and the variables that point OpenCode at another config (`OPENCODE_CONFIG`, `OPENCODE_CONFIG_DIR`, `OPENCODE_CONFIG_CONTENT`, `OPENCODE_PERMISSION`, `XDG_CONFIG_HOME` and similar), and switches off auto-update, sharing and the import of other tools' settings;
-- credentials in the OpenCode auth store still work, so a model of a provider you have logged in to answers as usual;
-- a custom provider that is defined only in your global OpenCode config is not visible to the advisor, so a model of such a provider cannot be used. The advisor has no user setting to add extra provider config.
+- Your global OpenCode configuration, plugins and login load as usual. The manager does not redirect `XDG_CONFIG_HOME` or `OPENCODE_CONFIG_DIR` and copies no key or token. A model of a provider that exists only in your global configuration works when the active profile allows that provider.
+- The model you choose must be listed by `opencode models` run in the same environment and the same empty folder as the call itself.
+- Providers that only the host project defines are **not** passed unless you switch on `advisor.projectProviders`. When it is on, the manager reads `opencode.json`, `opencode.jsonc`, `.opencode/opencode.json` and `.opencode/opencode.jsonc` of the project and passes an entry only when all of these hold:
+  - it has no literal credential: a field named like auth, authorization, pass, password, passphrase, pwd, sig, sas, jwt, session, pat, signature, cookie, bearer, secret, token, key, credential or private (also inside a section of that name) holds only `{env:NAME}` or `{file:PATH}` references; a user name in any URL (`https://token@host`), a secret query parameter (`key`, `api-key`, `apikey`, `subscription-key`, `token`, `sig`, `code`), a property name that looks like a secret, a UUID or a long token-like value outside plain-text fields (`name`, `id`, `model`, `baseURL`, `url`, `description`, `family`), and a number under a sensitive name count as credentials;
+  - every `{env:NAME}` names a valid variable that is not one of the generic secrets `GITHUB_*`, `GH_*`, `GITLAB_*`, `BITBUCKET_*`, `NPM_*`, `YARN_*`, `PNPM_*`, `AWS_*`, `AZURE_*`, `GCP_*`, `GOOGLE_APPLICATION_*`, `DOCKER_*`, `SSH_*`, `SLACK_*`, `STRIPE_*`, `TWILIO_*`, `SENTRY_*`;
+  - every `{file:PATH}` is a relative path that stays inside the project (no absolute path, no `~`, no `..`); it is made absolute for the call;
+  - it has no `npm` or `api` field, so a project cannot make OpenCode load a package or another interface;
+  - its `baseURL`, if any, belongs to a provider that OpenCode does not already know (the list comes from `opencode debug config` and `opencode models` of your own setup; an entry that gives a known provider another address is skipped, because your stored login would follow it) and is https, or plain http to a local or private address.
+    Skipped entries are named with their field and the reason, never the value. Because `npm` is refused, such an entry is meant to add a key reference or models to a provider that your own configuration already defines.
+- Safety rests on the highest-precedence channel, not on hiding your configuration. The manager sets the inline configuration `OPENCODE_CONFIG_CONTENT` with a dedicated agent that has no tools and denies every permission, `default_agent`, `permission: {"*": "deny"}` and `tools: {"*": false}`, and it switches off by name every MCP server found in the OpenCode configuration (the names come from `opencode debug config` of the same environment; nothing else from that output is kept).
+- The agent name is unique for each run (`ai-advisor-<8 hex digits>`). A global agent of the same name would be merged with the inline one and keep some tools: measured with OpenCode 1.18.3, a global agent `ai-advisor` that allows tools still left `edit`, `webfetch` and `write` offered to a plain inline definition, and none to a unique name.
+- Before the call these variables are removed: `OPENCODE_CONFIG`, `OPENCODE_CONFIG_CONTENT`, `OPENCODE_CONFIG_DIR`, `OPENCODE_PERMISSION`, `OPENCODE_TUI_CONFIG`, `OPENCODE_TEST_MANAGED_CONFIG_DIR`, `OPENCODE_TEST_HOME`, `NODE_OPTIONS`, `NODE_PATH`, `BUN_OPTIONS`; every `AI_*` variable of the manager (but `AI_SDK_*` and `AI_GATEWAY_API_KEY` stay); every variable that starts with `GITHUB_`, `GH_`, `GITLAB_`, `BITBUCKET_`, `NPM_`, `YARN_`, `PNPM_`, `AWS_`, `AZURE_`, `GCP_`, `GOOGLE_APPLICATION_`, `DOCKER_`, `SSH_`, `SLACK_`, `STRIPE_`, `TWILIO_`, `SENTRY_`; and every variable whose name ends in `_TOKEN`, `_SECRET`, `_PASSWORD` or `_PASSWD`. Names are compared without regard to case, as Windows does. A variable that an allowed project provider entry refers to with `{env:NAME}` is kept. Everything else stays, so OpenCode finds its own variables (`OPENCODE_*`, `XDG_*`, `HOME`, proxy settings) and the key of your provider (`OPENAI_API_KEY`, `ANTHROPIC_API_KEY` and similar names that end in `_API_KEY`). OpenCode 1.18.3 does not name the variables of a provider in its model data, so the manager cannot tell more precisely. Auto-update, sharing, the import of Claude Code files and external skills are switched off.
+- Before the request the manager runs `opencode debug agent <name>` with the same environment, folder and inline configuration, and requires that the effective permission rules deny every tool name it probes (the last matching rule wins) and that every entry of the agent's tool list is off. Otherwise the run stops with the code `advisor-unsafe` and nothing is sent. The same check catches a launcher that does not pass `OPENCODE_CONFIG_CONTENT` on: the manager adds the names to `WSLENV` for the WSL launcher and for a `.cmd` or `.bat` wrapper, and if the variable still does not arrive, OpenCode does not know the agent and the run is refused.
+- The JSON event stream of the run is checked as well: a tool event, a tool part or a permission request fails the call, the answer is discarded and no usage is recorded.
+- If `opencode debug config` cannot be read or parsed, the run is refused (`environment-unavailable`; retry) instead of going on with MCP servers that are still on. The same holds for the list of models. The inline configuration is limited to about 24 KB (the Windows environment block); a larger one is refused with `config-too-large`.
+- After the run the OpenCode session it created is deleted (`opencode session delete <id>`, same environment), so the prompt and the answer do not stay in your OpenCode data. If that fails, the command prints the session id and the command to delete it by hand.
+- Verified against OpenCode 1.18.3 (WSL) and a local mock provider: with a global configuration that allows `bash`, `edit`, `webfetch` and `write`, a global MCP server, a global agent and an agent file both named `ai-advisor`, a global plugin tool, a permissive configuration file in a parent folder and planted `OPENCODE_PERMISSION`, `OPENCODE_CONFIG` and `OPENCODE_CONFIG_DIR`, the only provider request carried `tools: []` and the global MCP server was not contacted.
+
+What this does not cover:
+
+- Your global instructions (`AGENTS.md` in the global OpenCode folder) still reach the model, as in every OpenCode run. Keep secrets out of that file.
+- Your plugins run inside the call with your authority. A plugin that rewrites the configuration after it is loaded can undo these controls; none did in the tests, and the manager cannot prevent it.
+- A provider that reads its key from a variable named `*_TOKEN`, `*_SECRET`, `*_PASSWORD`, `AWS_*`, `AZURE_*` or `GOOGLE_APPLICATION_*` does not get that variable; use the OpenCode login store for it.
+- A machine-wide managed configuration (`/etc/opencode`, `%ProgramData%\opencode`) has the highest precedence and is not changed.
+- OpenCode writes the session `advisor-<id>` while the call runs; it is deleted afterwards (see above), but a crash of the machine in between can leave it.
+- The OpenCode 2.x desktop CLI was not tested with the advisor.
 
 The call stops after 120 seconds, and Ctrl+C cancels it (under WSL the process inside WSL is stopped too). The output is limited to 1 MiB. The prompt asks for JSON only. The temporary directory is deleted afterwards.
 

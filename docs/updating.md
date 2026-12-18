@@ -21,15 +21,15 @@ git -C tools/ai-agent-manager rev-list -n 1 v0.2.1
 git -C tools/ai-agent-manager merge-base --is-ancestor <commit-from-the-previous-command> origin/main
 git -C tools/ai-agent-manager show v0.2.1:CHANGELOG.md
 git -C tools/ai-agent-manager show v0.2.1:scripts/ai/manifest.json
-node scripts/ai/ai-agent.mjs doctor
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . doctor
 git -C tools/ai-agent-manager checkout --detach v0.2.1
 node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.1 --dry-run
 node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.1
-node scripts/ai/ai-agent.mjs validate
-node scripts/ai/ai-agent.mjs doctor
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . validate
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . doctor
 ```
 
-(`v0.2.1` is an example tag.) The `compat` field of `scripts/ai/manifest.json` names the Node.js and OpenCode versions that the release supports (for example `{ "node": ">=20", "opencode": "1.x" }`); `ai-agent version` shows it. The checkout must come before the dry run, because the installer reads the new version from the source folder; `git -C <submodule-dir> checkout <old-commit>` undoes it. Commit the changed submodule pointer together with the lock file.
+(`v0.2.1` is an example tag. In the `submodule` mode the host has no `scripts/ai`, so every command runs from the submodule with `--root .`; in the copy modes `node scripts/ai/ai-agent.mjs <command>` works.) In that mode the real install rewrites only the lock file, seed updates and the setup, and the installer refuses a submodule with uncommitted changes or a `HEAD` that is not the tag `v<new>`. The `compat` field of `scripts/ai/manifest.json` names the Node.js and OpenCode versions that the release supports (for example `{ "node": ">=20", "opencode": "1.x" }`); `ai-agent version` shows it. The checkout must come before the dry run, because the installer reads the new version from the source folder; `git -C <submodule-dir> checkout <old-commit>` undoes it. Commit the changed submodule pointer together with the lock file.
 
 With another local clone:
 
@@ -106,6 +106,7 @@ Existing records stay until the retention period ends or `stats clear --yes`. Wh
 - Resolve a conflict by moving your change into this repository, or by `--force`, which overwrites after a backup.
 - Seed files (`.opencode/config/`, `.opencode/profiles/`, `.opencode/agents/`) are copied only when missing. A customized copy is kept; an unmodified copy is updated. To take a new seed, compare with `git diff --no-index` and merge by hand.
 - Project-owned files and `.opencode/local.json` are never touched.
+- Role files are seeds. A host that changed a role file keeps its own copy and does not receive new rules automatically; an existing host should not assume that its copies match this release. The rules that changed in v0.2.3 are the `*--no-index*`, `*--ext-diff*` and `*--textconv*` denies in every role, the `**/.opencode/**` and `**/scripts/ai/**` confirmations in the six editing roles, and the outcome section and the `npm run ai-agent -- task *` rule in `orchestrator.md` ([security.md](security.md#permissions)). Compare with `git diff --no-index` against the files of this release and merge them by hand.
 
 ## Backup and rollback
 
@@ -121,7 +122,8 @@ A rollback restores updated and deleted files, removes files that the install cr
 Other ways back:
 
 - Check out the old tag in the clone and reinstall with `--force`.
-- With a submodule, `node scripts/ai/ai-agent.mjs install --rollback` followed by `git -C <submodule-dir> checkout --detach <old-commit>` (note `<old-commit>` before the update: it is the `commit` field of the old lock file).
+- A migration to the submodule mode is undone by the same `install --rollback`: it restores the engine copies, the plugin, the lock file and the index entries.
+- With a submodule, `node scripts/ai/ai-agent.mjs install --rollback` (in the `submodule` mode: `node <submodule-dir>/scripts/ai/ai-agent.mjs --root . install --rollback`) followed by `git -C <submodule-dir> checkout --detach <old-commit>` (note `<old-commit>` before the update: it is the `commit` field of the old lock file).
 - In `pinned` mode restore the previous lock file from Git (`git checkout <commit> -- .opencode/ai-agent-manager.lock.json`) and run `node .opencode/ai-agent-bootstrap.mjs`.
 
 ## What `install --from` trusts

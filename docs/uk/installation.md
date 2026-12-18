@@ -105,7 +105,7 @@ node scripts/ai/ai-agent.mjs uninstall --yes
 
 ### Спосіб: Git-субмодуль (рекомендовано)
 
-Репозиторій менеджера додається до господаря як субмодуль на стабільному тезі, а встановлювач запускається з цього каталогу. Типовий шлях: `tools/ai-agent-manager`; за бажання оберіть інший. Господар комітить `.gitmodules` і вказівник субмодуля, які фіксують точний коміт, разом із lock-файлом і bootstrap.
+Репозиторій менеджера додається до господаря як субмодуль на стабільному тезі, а встановлювач запускається з цього каталогу. Типовий шлях: `tools/ai-agent-manager`; за бажання оберіть інший. Господар комітить `.gitmodules` і вказівник субмодуля, які фіксують точний коміт, разом із lock-файлом, bootstrap, однорядковим лаунчером плагіна й власними ролями, налаштуваннями та профілями. Режим називається `submodule`: господар **не тримає копії** `scripts/ai` чи `tests/ai`; рушій працює із субмодуля, а тести менеджера запускаються всередині нього.
 
 ```powershell
 git submodule add https://github.com/anatoliWeb/ai-agent-manager.git tools/ai-agent-manager
@@ -116,14 +116,14 @@ git -C tools/ai-agent-manager merge-base --is-ancestor <коміт-з-попер
 git -C tools/ai-agent-manager checkout --detach v0.2.0
 node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.0 --dry-run
 node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.0
-node scripts/ai/ai-agent.mjs doctor
-node scripts/ai/ai-agent.mjs validate
-node scripts/ai/ai-agent.mjs git status
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . doctor
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . validate
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . git status
 ```
 
-`cat-file` друкує `tag` для анотованого тега, `rev-list -n 1` друкує коміт тега, а `merge-base --is-ancestor` завершується кодом 0, коли цей коміт досяжний з `main`. Ці форми оминають синтаксис `<tag>^{commit}`, який окремі оболонки (PowerShell 5.1, cmd) псують; перевіряйте кожну команду за її власним кодом виходу. Перевірте також, що `git -C tools/ai-agent-manager show v0.2.0:scripts/ai/manifest.json` має версію `0.2.0`.
+(`npm run ai-agent -- doctor` робить те саме, коли в господаря є `package.json`: встановлювач додає цей скрипт.) `cat-file` друкує `tag` для анотованого тега, `rev-list -n 1` друкує коміт тега, а `merge-base --is-ancestor` завершується кодом 0, коли цей коміт досяжний з `main`. Ці форми оминають синтаксис `<tag>^{commit}`, який окремі оболонки (PowerShell 5.1, cmd) псують; перевіряйте кожну команду за її власним кодом виходу. Перевірте також, що `git -C tools/ai-agent-manager show v0.2.0:scripts/ai/manifest.json` має версію `0.2.0`.
 
-Коли `--from` це субмодуль, зареєстрований у `.gitmodules`, lock-файл записує його шлях у полі `submodule`, а у виводі є рядок `submodule: <шлях> (recorded in the lock)`. Шлях субмодуля в блок ігнорування не потрапляє ніколи.
+Коли `--from` це субмодуль, зареєстрований у `.gitmodules`, а господар не має lock-файла, lock-файл отримує `gitMode: submodule` і записує шлях у полі `submodule`; у виводі є рядки `submodule: <шлях> (recorded in the lock)` і `git mode: submodule; ...`. Встановлювач відмовляє, коли в субмодулі є незафіксовані зміни або `HEAD` не є тегом релізу `v<x.y.z>`, відхиляє `--with-tests` і `--git-mode pinned|vendored` (дві інтеграції). Шлях субмодуля в блок ігнорування не потрапляє ніколи. Господаря, що вже має режим `pinned` або `vendored`, мігрують командою `install --from <субмодуль> --version <x.y.z> --git-mode submodule` (пробний запуск, доки немає `--yes`; [git-integration.md](git-integration.md#режим-submodule)).
 
 ### Спосіб: інший локальний клон
 
@@ -138,7 +138,7 @@ node ../ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from ../ai-a
 - `--root <проєкт>` вибирає проєкт-господар. `--from` можна пропустити, якщо рушій запущено з клону.
 - `--version` відмовляє, якщо версія в маніфесті клону інша: так версію фіксують.
 - `--dry-run` друкує план і нічого не змінює. `--no-setup` пропускає звичайне налаштування після копіювання. `--with-tests` додатково ставить `tests/ai/**` як керовані файли.
-- `--git-mode vendored|pinned` обирає режим Git для проєкту без lock-файла. Без нього новий проєкт отримує `pinned` і повертається до `vendored`, коли джерело не є чистим Git-клоном із https- або ssh-адресою `origin`. З `--git-mode pinned` таке джерело це помилка. Режим наявного lock-файла він не змінює: для цього є `ai-agent git untrack`.
+- `--git-mode vendored|pinned|submodule` обирає режим Git для проєкту без lock-файла; `submodule` типовий для зареєстрованого субмодуля. `--yes` підтверджує міграцію в `submodule`. Без нього новий проєкт із клоном, що не є субмодулем, отримує `pinned` і повертається до `vendored`, коли джерело не є чистим Git-клоном із https- або ssh-адресою `origin`. З `--git-mode pinned` таке джерело це помилка. Режим наявного lock-файла він не змінює: для цього є `ai-agent git untrack`.
 - Проєкт без `package.json` не отримує скриптів `ai-agent` і `ai:prepare` (встановлювач цей файл не створює); виконуйте `node scripts/ai/ai-agent.mjs` напряму.
 
 Класи файлів:
@@ -160,7 +160,7 @@ node ../ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from ../ai-a
 
 ### Новий комп'ютер для проєкту в режимі pinned
 
-Після `git clone` проєкту рушія в робочому каталозі ще немає. Клонуйте із субмодулями або ініціалізуйте їх пізніше й відновіть рушій закріпленою версією:
+Після `git clone` проєкту рушія в робочому каталозі ще немає (у режимі `submodule` він у субмодулі, який порожній, доки його не ініціалізовано). Клонуйте із субмодулями або ініціалізуйте їх пізніше й запустіть bootstrap; у режимах копіювання він відновлює рушій закріпленою версією, а в режимі `submodule` лише виконує локальне налаштування:
 
 ```powershell
 git clone --recurse-submodules <репозиторій-господаря> <каталог-проєкту>
@@ -173,7 +173,7 @@ node .opencode/ai-agent-bootstrap.mjs
 
 ### Виключіть менеджер зі власних перевірок господаря
 
-Лінтери, форматери й запускачі тестів господаря не повинні обробляти менеджер. Виключіть каталог субмодуля, скопійований `scripts/ai`, `.opencode/plugins/ai-agent-manager.js` і, з `--with-tests`, `tests/ai`. Команда тестів на кшталт `node --test` без шляхів запустила б тести менеджера з цих каталогів: задайте їй явні шляхи власних тестів господаря. Інструкції встановлення пропонують зробити ці зміни за вас, а інструкції видалення пропонують їх прибрати.
+Лінтери, форматери й запускачі тестів господаря не повинні обробляти менеджер. Виключіть каталог субмодуля (у режимі `submodule` це все: копій немає). У режимах копіювання виключіть також скопійований `scripts/ai`, `.opencode/plugins/ai-agent-manager.js` і, з `--with-tests`, `tests/ai`. Команда тестів на кшталт `node --test` без шляхів запустила б тести менеджера з цих каталогів: задайте їй явні шляхи власних тестів господаря. Інструкції встановлення пропонують зробити ці зміни за вас, а інструкції видалення пропонують їх прибрати.
 
 Потім підлаштуйте під проєкт:
 

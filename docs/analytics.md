@@ -43,6 +43,25 @@ How a task is linked to statistics:
 - `task begin` writes `.opencode/runtime/task-current.json`, and the plugin tags the statistics records that follow with that task until `task end` or a result clears it.
 - There is one current task per project. Parallel tasks are not told apart: if two tasks run at the same time, their messages are attributed to the current one only.
 
+## Outcomes of OpenSpec tasks
+
+The orchestrator role file tells the coordinator to record the outcome of each OpenSpec task, because only the coordinator checks the acceptance criteria:
+
+1. At the start of a task: `npm run ai-agent -- task begin <id> --openspec <change>/<task>` (the host's `ai-agent` package script; add `--type <kind>` when the work has a kind).
+2. When known: `task test <id> --passed|--failed` and `task review <id> --approved|--changes`.
+3. After the acceptance criteria of the task are checked against the working tree: `task accept <id>`, or `task reject <id>` / `task fail <id>` when they are not met.
+
+A finished answer is never an acceptance, and the outcome files are never edited by hand. The orchestrator may run only these `task` commands of the package script; the reviewer reports a verdict and does not record anything.
+
+What is reliable and what is not (measured on a real OpenCode session):
+
+- Reliable: the tokens (input, output, reasoning, cache read, cache write) and the duration of each message come from what OpenCode reported; OpenCode reports no cost, so cost is never recorded. One message gives one record, and a replayed record is dropped by its id. The result, tests and review come from an explicit command. `AI_STATS=0` writes nothing, and the `task` commands then refuse.
+- Reliable: failures. An expired login or a failed OAuth refresh (`token refresh failed`, `refresh token is invalid`, `invalid_grant`) produces an `error` record of class `auth` without tokens, and a rate-limited free model that OpenCode keeps retrying produces one `retry` record per attempt; they are counted as provider errors and retries of the current task and are never mixed up with a result.
+- Not reliable: the link to OpenSpec is the text you give in `--openspec`. The manager does not read or tick `tasks.md`.
+- Not reliable: there is one current task per project. If two tasks run in parallel, the messages go to the current one. A task during which several providers were tried also counts their failed attempts.
+- Not reliable: the time of a task is the sum of the durations of its messages, not the time between the start and the result. Cache reads are counted in the tokens of a task, so a task that reuses a large cached prompt looks larger than its input and output alone.
+- Not reliable for decisions: a rate from fewer than 5 decided tasks. It is shown as "Not enough data".
+
 ## What counts as success
 
 - A task is decided when it has a result (accepted, rejected, failed or abandoned). A task without a result is open and is not counted in rates.

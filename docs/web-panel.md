@@ -70,6 +70,13 @@ Dashboard, Agents, Profiles, Statistics, Analytics, Sessions and queue, Settings
 
 The actions follow the write endpoints of the API below. The exact text of every page is in the panel itself.
 
+Behaviour that was checked in a real browser against a project with real data:
+
+- Pages that need the model list of OpenCode (the AI Advisor page and the advisor model in Settings) open at once and fill in that part when OpenCode answers. This can take many seconds on a slow machine; nothing else waits for it. A stored advisor model that OpenCode does not list is shown as unavailable, and no model is preselected for Analyze or Recommend. The list is cached for 60 seconds and shared by simultaneous requests; when the last request that waits for it is cancelled (the page was closed), the `opencode models` process is stopped.
+- A chart for which OpenCode reported no value is replaced by the words "no values were reported for this selection"; the panel never draws empty axes. When there is no task at all, the Analytics charts section says so once.
+- A provider state is shown in words ("no recent failure", "paused after failures", "being probed"), not as the internal state name.
+- With the advisor off, the AI Advisor page is still reachable by its address, but the navigation hides it. It then shows how to turn the advisor on and the existing proposals, which can still be rejected and rolled back.
+
 ## Settings and priority
 
 The Settings page writes the user overrides, the same layer as `ai-agent config set`. It shows the source of each value and marks a locked key. When an environment variable wins over a profile or provider choice written by `use`, `provider` or `assign`, the panel shows it. The panel cannot widen provider permissions and cannot switch on a key that a false `AI_STATS` or `AI_WEB_ENABLED` locks off.
@@ -86,6 +93,7 @@ Starting is guarded by the lock `.opencode/runtime/web.start.lock`: two `web sta
 
 - It binds only to a loopback host (`127.0.0.0/8`, `::1`, `localhost`) and refuses anything else at start.
 - It rejects a request whose `Host` header is not the bound loopback address and port (DNS rebinding).
+- It rejects an API request that the browser marks as coming from another site: `Sec-Fetch-Site: cross-site`, or `same-site` without an `Origin` equal to the panel origin, with status 403 (`request from another site`). A request without the header (a command line client) and `same-origin` or `none` pass these checks; the token is still required for every `POST`.
 - Every `POST` needs the header `X-AAM-Token` equal to the token of the run, an `Origin` (when sent) equal to the panel origin and `Content-Type: application/json`. The token is embedded in the served `index.html` only. No CORS headers are sent.
 - The body limit is 64 KiB. Only JSON is accepted. No endpoint accepts a file path, a command or a URL. The settings keys are a fixed list.
 - No endpoint returns environment values, API keys, authorization files, prompts or file contents. Data about providers and models is limited to identifiers.
@@ -105,6 +113,22 @@ All answers are JSON, with the prefix `/api`.
 | POST   | `agents/assign`, `profiles/use`, `providers/set`, `settings/set`, `settings/reset`, `stats/clear`, `slots/clear`, `advisor/simulate`, `advisor/run`, `advisor/propose`, `advisor/proposals/<id>/apply`, `advisor/proposals/<id>/reject`, `advisor/proposals/<id>/rollback`, `shutdown` |
 
 A value that is not available is returned as `{ "available": false, "reason": "..." }` and shown as such. The panel has no sample data.
+
+### Errors of the advisor page
+
+A refused advisor request answers `{ "ok": false, "error": "...", "code": "..." }` with a status that depends on the code (the codes are those of [advisor.md](advisor.md)):
+
+| Status | Codes                                                                                                                                                                     |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 403    | `advisor-unsafe` (the tool-less check failed or the run produced a tool event; nothing is applied), `disabled`, `locked`, `stats-disabled`                                |
+| 503    | `environment-unavailable` (`opencode debug config` or the model list could not be read; retry)                                                                            |
+| 422    | `config-too-large` (the inline configuration is over about 24 KB), `validation-failed`, unsupported or invalid proposal fields, `invalid-answer`, `model-unavailable`     |
+| 409    | `env-override` (`AI_ROLE_OVERRIDES` is set), `active-agents`, `already-applied`, `stale-proposal`, `role-changed`, and `advisor_busy` (another Analyze or Recommend runs) |
+| 500    | `apply-failed` (the backup was restored)                                                                                                                                  |
+| 404    | `not-found` (no such proposal)                                                                                                                                            |
+| 400    | a missing confirmation (`confirm: "yes"`), an invalid proposal id, an invalid body, and every code not listed above (for example `model-failed`, `timeout`, `aborted`)    |
+
+Only one Analyze or Recommend runs at a time. The status follows the code in `scripts/ai/lib/web/respond.mjs` (`statusForCode`); it was read from the code, not exercised for every code.
 
 ## Files
 

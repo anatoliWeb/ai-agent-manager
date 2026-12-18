@@ -21,15 +21,15 @@ git -C tools/ai-agent-manager rev-list -n 1 v0.2.1
 git -C tools/ai-agent-manager merge-base --is-ancestor <коміт-з-попередньої-команди> origin/main
 git -C tools/ai-agent-manager show v0.2.1:CHANGELOG.md
 git -C tools/ai-agent-manager show v0.2.1:scripts/ai/manifest.json
-node scripts/ai/ai-agent.mjs doctor
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . doctor
 git -C tools/ai-agent-manager checkout --detach v0.2.1
 node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.1 --dry-run
 node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.1
-node scripts/ai/ai-agent.mjs validate
-node scripts/ai/ai-agent.mjs doctor
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . validate
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . doctor
 ```
 
-(`v0.2.1` це приклад тега.) Поле `compat` у `scripts/ai/manifest.json` називає версії Node.js і OpenCode, які підтримує реліз (наприклад, `{ "node": ">=20", "opencode": "1.x" }`); `ai-agent version` його показує. Перехід на тег має передувати пробному запуску, бо встановлювач читає нову версію з каталогу джерела; `git -C <каталог-субмодуля> checkout <старий-коміт>` це скасовує. Закомітьте змінений вказівник субмодуля разом із lock-файлом.
+(`v0.2.1` це приклад тега. У режимі `submodule` у господаря немає `scripts/ai`, тож кожна команда запускається із субмодуля з `--root .`; у режимах копіювання працює `node scripts/ai/ai-agent.mjs <команда>`.) У цьому режимі справжнє встановлення переписує лише lock-файл, оновлення насіннєвих файлів і локальне налаштування, а встановлювач відмовляє, коли в субмодулі є незафіксовані зміни або `HEAD` не є тегом `v<нова>`. Поле `compat` у `scripts/ai/manifest.json` називає версії Node.js і OpenCode, які підтримує реліз (наприклад, `{ "node": ">=20", "opencode": "1.x" }`); `ai-agent version` його показує. Перехід на тег має передувати пробному запуску, бо встановлювач читає нову версію з каталогу джерела; `git -C <каталог-субмодуля> checkout <старий-коміт>` це скасовує. Закомітьте змінений вказівник субмодуля разом із lock-файлом.
 
 З іншим локальним клоном:
 
@@ -106,6 +106,7 @@ node scripts/ai/ai-agent.mjs doctor
 - Конфлікт розв'язують перенесенням зміни в репозиторій менеджера або `--force`, що перезаписує після резервної копії.
 - Насіннєві файли (`.opencode/config/`, `.opencode/profiles/`, `.opencode/agents/`) копіюються лише за відсутності. Змінена копія зберігається; незмінена оновлюється. Щоб узяти нове насіння, порівняйте через `git diff --no-index` і злийте вручну.
 - Файли проєкту й `.opencode/local.json` не змінюються ніколи.
+- Файли ролей це насіння. Проєкт, який змінив файл ролі, зберігає власну копію й не отримує нових правил автоматично; наявний проєкт не повинен вважати, що його копії збігаються з цим релізом. У v0.2.3 змінилися правила: заборони `*--no-index*`, `*--ext-diff*` і `*--textconv*` в усіх ролях, підтвердження `**/.opencode/**` та `**/scripts/ai/**` у шести ролях-редакторах, а також розділ про результати й правило `npm run ai-agent -- task *` в `orchestrator.md` ([security.md](security.md#дозволи)). Порівняйте через `git diff --no-index` з файлами цього релізу й злийте вручну.
 
 ## Резервна копія і відкат
 
@@ -121,7 +122,8 @@ node scripts/ai/ai-agent.mjs install --rollback --backup <мітка>
 Інші способи повернутися:
 
 - Перейдіть на старий тег у клоні й перевстановіть із `--force`.
-- З субмодулем: `node scripts/ai/ai-agent.mjs install --rollback`, потім `git -C <каталог-субмодуля> checkout --detach <старий-коміт>` (запишіть `<старий-коміт>` до оновлення: це поле `commit` старого lock-файла).
+- Міграція в режим submodule скасовується тим самим `install --rollback`: він повертає копії рушія, плагін, lock-файл і записи індексу.
+- З субмодулем: `node scripts/ai/ai-agent.mjs install --rollback` (у режимі `submodule`: `node <каталог-субмодуля>/scripts/ai/ai-agent.mjs --root . install --rollback`), потім `git -C <каталог-субмодуля> checkout --detach <старий-коміт>` (запишіть `<старий-коміт>` до оновлення: це поле `commit` старого lock-файла).
 - У режимі `pinned` відновіть попередній lock-файл із Git (`git checkout <коміт> -- .opencode/ai-agent-manager.lock.json`) і виконайте `node .opencode/ai-agent-bootstrap.mjs`.
 
 ## Чому довіряє `install --from`

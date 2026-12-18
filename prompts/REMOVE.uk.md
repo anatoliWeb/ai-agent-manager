@@ -8,8 +8,9 @@ English: [REMOVE.en.md](REMOVE.en.md)
 - `<submodule-dir>`: каталог менеджера всередині господаря. Це поле `submodule` lock-файла `.opencode/ai-agent-manager.lock.json`, якщо воно там є.
 - `<engine-dir>`: каталог, рушій якого виконує видалення (див. Крок 3).
 - `<export-file>`: новий файл поза `.opencode/runtime` для експортованої статистики, який обирає користувач.
+- `<ai-agent>`: команда, що запускає менеджер із `<project-dir>`. У режимі submodule (`gitMode` `submodule` у lock-файлі) це `node <submodule-dir>/scripts/ai/ai-agent.mjs --root .`, бо господар не тримає копії рушія. У режимах копіювання `pinned` і `vendored` це `node scripts/ai/ai-agent.mjs`.
 
-Офіційний репозиторій: `https://github.com/anatoliWeb/ai-agent-manager.git`. Кожну команду `ai-agent` виконуй із `<project-dir>` як `node scripts/ai/ai-agent.mjs <команда>`, якщо крок не каже інакше.
+Офіційний репозиторій: `https://github.com/anatoliWeb/ai-agent-manager.git`. Кожну команду `ai-agent` виконуй із `<project-dir>` як `<ai-agent> <команда>`, якщо крок не каже інакше.
 
 ## Джерело і безпека
 
@@ -28,14 +29,14 @@ English: [REMOVE.en.md](REMOVE.en.md)
 Виконай із `<project-dir>`:
 
 ```text
-node scripts/ai/ai-agent.mjs version
-node scripts/ai/ai-agent.mjs git status
-node scripts/ai/ai-agent.mjs slots
+<ai-agent> version
+<ai-agent> git status
+<ai-agent> slots
 ```
 
-Запиши з виводу (і з lock-файла `.opencode/ai-agent-manager.lock.json`): `version`, `gitMode` (`vendored` або `pinned`) і `submodule`. Якщо немає ні lock-файла, ні керованого блоку в `.gitignore`, менеджер не встановлено: повідом користувача й зупинись. Якщо встановлена версія 0.1.0, команди `uninstall --managed` у ній немає: скажи користувачеві спершу оновитися за `UPDATE.uk.md` або виконати видалення перевіреним новішим рушієм (Крок 3).
+Запиши з виводу (і з lock-файла `.opencode/ai-agent-manager.lock.json`): `version`, `gitMode` (`vendored`, `pinned` або `submodule`) і `submodule`. Якщо немає ні lock-файла, ні керованого блоку в `.gitignore`, менеджер не встановлено: повідом користувача й зупинись. Якщо встановлена версія 0.1.0, команди `uninstall --managed` у ній немає: скажи користувачеві спершу оновитися за `UPDATE.uk.md` або виконати видалення перевіреним новішим рушієм (Крок 3).
 
-Перевір також `git status --short` і повідом користувача про незакомічені зміни. Якщо активні агенти (`slots`) або працює панель (`node scripts/ai/ai-agent.mjs web status`), скажи користувачеві: видалення стирає стан часу виконання. Зупини панель командою `node scripts/ai/ai-agent.mjs web stop` лише за згоди користувача й дай активним агентам завершитися.
+Перевір також `git status --short` і повідом користувача про незакомічені зміни. Якщо активні агенти (`slots`) або працює панель (`<ai-agent> web status`), скажи користувачеві: видалення стирає стан часу виконання. Зупини панель командою `<ai-agent> web stop` лише за згоди користувача й дай активним агентам завершитися.
 
 ## Крок 2: Поясни план і запитай, що зберегти
 
@@ -43,6 +44,7 @@ node scripts/ai/ai-agent.mjs slots
 
 - Воно видаляє керовані файли з lock-файла, вміст яких досі дорівнює lock-файлу, сам lock-файл, bootstrap, згенеровану конфігурацію OpenCode (лише файли з маркером генерації), скрипти `ai-agent` і `ai:prepare` у `package.json`, якщо вони досі мають значення менеджера, керований блок `.gitignore`, керований блок `.gitattributes` і `.opencode/runtime`.
 - Файли, які ви чи користувач самі поклали в `.opencode/runtime/`, лишаються й перелічуються (план каже `залишити: .opencode/runtime/ (файли, яких менеджер не створював: ...)`); власні файли стану менеджера, статистика й каталог `backups` видаляються. Кожну копію, яка має вціліти (наприклад, копію `local.json`), слід зберігати деінде, поза `.opencode/runtime/`.
+- У режимі submodule керованих файлів рушія немає: воно видаляє лаунчер плагіна `.opencode/plugins/ai-agent-manager.js` (якщо він досі дорівнює lock-файлу), bootstrap, lock-файл і наведене вище та друкує кроки Git для субмодуля.
 - Воно залишає керовані файли, змінені локально, власні ролі, реєстри й профілі проєкту, `.opencode/local.json`, `AGENTS.md`, OpenSpec та всі інші файли проєкту, а також будь-який чужий `opencode.jsonc`.
 - Воно не видаляє субмодуль: це окремий крок зі своїм підтвердженням (Крок 5).
 
@@ -54,7 +56,7 @@ node scripts/ai/ai-agent.mjs slots
 
 ## Крок 3: Покажи план видалення
 
-Видалення виконує рушій, який саме видалення не знищує. Використай каталог із джерелом менеджера: `<engine-dir>` це `<submodule-dir>`, коли в господаря є субмодуль, або локальний клон менеджера, на який вказує lock-файл. Перевір, що каталог на зафіксованому коміті (`git -C <engine-dir> rev-parse HEAD` дорівнює полю `commit` lock-файла). Якщо такого каталогу немає, `<engine-dir>` це `.`, а команда `node scripts/ai/ai-agent.mjs ...`.
+Видалення виконує рушій, який саме видалення не знищує. Використай каталог із джерелом менеджера: `<engine-dir>` це `<submodule-dir>`, коли в господаря є субмодуль, або локальний клон менеджера, на який вказує lock-файл. Перевір, що каталог на зафіксованому коміті (`git -C <engine-dir> rev-parse HEAD` дорівнює полю `commit` lock-файла). Якщо такого каталогу немає, `<engine-dir>` це `.`, а команда `<ai-agent> ...`.
 
 Виконай план; він нічого не змінює й завершується кодом 2:
 
@@ -62,7 +64,7 @@ node scripts/ai/ai-agent.mjs slots
 node <engine-dir>/scripts/ai/ai-agent.mjs --root <project-dir> uninstall --managed [--keep-runtime] [--export-stats <export-file>]
 ```
 
-Покажи план користувачеві. У ньому є рядки `remove:`, `keep (changed locally):`, `keep:` і `never touched:` (залежно від мови виводу `видалити:`, `залишити (змінено локально):`, `залишити:`, `не чіпаємо:`), а також `export:`, якщо ти передав `--export-stats`. Якщо план називає файл, якого ти не очікував, зупинись і запитай.
+Покажи план користувачеві. У ньому є рядки `remove:` (у режимі submodule: лаунчер, bootstrap і lock-файл, але без рядка про `managed file(s)`), `keep (changed locally):`, `keep:` і `never touched:` (залежно від мови виводу `видалити:`, `залишити (змінено локально):`, `залишити:`, `не чіпаємо:`), а також `export:`, якщо ти передав `--export-stats`. Якщо план називає файл, якого ти не очікував, зупинись і запитай.
 
 ## Крок 4: Підтверди й видали керовані файли
 

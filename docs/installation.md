@@ -107,7 +107,7 @@ The instruction files are [../prompts/INSTALL.en.md](../prompts/INSTALL.en.md), 
 
 ### Method: Git submodule (recommended)
 
-The manager repository is added to the host as a submodule at a stable tag, and the installer runs from that folder. Default path: `tools/ai-agent-manager`; choose another one if you want. The host commits `.gitmodules` and the submodule pointer, which pin the exact commit, together with the lock file and the bootstrap.
+The manager repository is added to the host as a submodule at a stable tag, and the installer runs from that folder. Default path: `tools/ai-agent-manager`; choose another one if you want. The host commits `.gitmodules` and the submodule pointer, which pin the exact commit, together with the lock file, the bootstrap, a one-line plugin launcher and its own agents, settings and profiles. The mode is `submodule`: the host keeps **no copy** of `scripts/ai` or `tests/ai`; the engine runs from the submodule and the manager tests run inside it.
 
 ```powershell
 git submodule add https://github.com/anatoliWeb/ai-agent-manager.git tools/ai-agent-manager
@@ -118,14 +118,14 @@ git -C tools/ai-agent-manager merge-base --is-ancestor <commit-from-the-previous
 git -C tools/ai-agent-manager checkout --detach v0.2.0
 node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.0 --dry-run
 node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.0
-node scripts/ai/ai-agent.mjs doctor
-node scripts/ai/ai-agent.mjs validate
-node scripts/ai/ai-agent.mjs git status
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . doctor
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . validate
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . git status
 ```
 
-`cat-file` prints `tag` for an annotated tag, `rev-list -n 1` prints the commit of the tag, and `merge-base --is-ancestor` exits with 0 when that commit is reachable from `main`. These forms avoid the `<tag>^{commit}` syntax, which some shells (PowerShell 5.1, cmd) mangle; check each command by its own exit status. Check also that `git -C tools/ai-agent-manager show v0.2.0:scripts/ai/manifest.json` has the version `0.2.0`.
+(`npm run ai-agent -- doctor` does the same when the host has a `package.json`: the installer adds that script.) `cat-file` prints `tag` for an annotated tag, `rev-list -n 1` prints the commit of the tag, and `merge-base --is-ancestor` exits with 0 when that commit is reachable from `main`. These forms avoid the `<tag>^{commit}` syntax, which some shells (PowerShell 5.1, cmd) mangle; check each command by its own exit status. Check also that `git -C tools/ai-agent-manager show v0.2.0:scripts/ai/manifest.json` has the version `0.2.0`.
 
-When `--from` is a submodule registered in `.gitmodules`, the lock file records its path in the field `submodule`, and the output has the line `submodule: <path> (recorded in the lock)`. The submodule path is never put into the ignore block.
+When `--from` is a submodule registered in `.gitmodules` and the host has no lock file, the lock file gets `gitMode: submodule` and records the path in the field `submodule`; the output has the lines `submodule: <path> (recorded in the lock)` and `git mode: submodule; ...`. The installer refuses a submodule with uncommitted changes or a `HEAD` that is not the release tag `v<x.y.z>`, refuses `--with-tests` and refuses `--git-mode pinned|vendored` (two integrations). The submodule path is never put into the ignore block. A host that is already `pinned` or `vendored` is migrated with `install --from <submodule> --version <x.y.z> --git-mode submodule` (a dry run until `--yes`; [git-integration.md](git-integration.md#mode-submodule)).
 
 ### Method: another local clone
 
@@ -140,7 +140,7 @@ node ../ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from ../ai-a
 - `--root <project>` selects the host project. `--from` may be omitted when the engine runs from the clone.
 - `--version` refuses a clone whose manifest version differs. This pins the version.
 - `--dry-run` prints the plan and changes nothing. `--no-setup` skips the normal setup after copying. `--with-tests` also installs `tests/ai/**` as managed files.
-- `--git-mode vendored|pinned` chooses the Git mode of a project without a lock file. Without it a new project gets `pinned`, and falls back to `vendored` when the source is not a clean Git checkout with an https or ssh `origin`. With `--git-mode pinned` such a source is an error. It cannot change the mode of an existing lock file: use `ai-agent git untrack`.
+- `--git-mode vendored|pinned|submodule` chooses the Git mode of a project without a lock file; `submodule` is the default for a registered submodule. `--yes` confirms a migration to `submodule`. Without it a new project with a clone that is not a submodule gets `pinned`, and falls back to `vendored` when the source is not a clean Git checkout with an https or ssh `origin`. With `--git-mode pinned` such a source is an error. It cannot change the mode of an existing lock file: use `ai-agent git untrack`.
 - A project without `package.json` gets no `ai-agent` and `ai:prepare` scripts (the installer never creates the file); run `node scripts/ai/ai-agent.mjs` directly.
 
 File classes:
@@ -162,7 +162,7 @@ File classes:
 
 ### New machine for a pinned project
 
-After `git clone` of the project the engine is not in the working tree. Clone with submodules, or initialise them afterwards, and restore the engine with the pinned version:
+After `git clone` of the project the engine is not in the working tree (in the `submodule` mode it is in the submodule, which is empty until initialised). Clone with submodules, or initialise them afterwards, and run the bootstrap; in the copy modes it restores the engine with the pinned version, in the `submodule` mode it only runs the local setup:
 
 ```powershell
 git clone --recurse-submodules <host-repository> <project-dir>
@@ -175,7 +175,7 @@ A first check after the install: `node .opencode/ai-agent-bootstrap.mjs --check`
 
 ### Exclude the manager from the host's own checks
 
-Linters, formatters and test runners of the host must not process the manager. Exclude the submodule folder, the copied `scripts/ai`, `.opencode/plugins/ai-agent-manager.js` and, with `--with-tests`, `tests/ai`. A test command such as `node --test` without paths would run the manager tests from these folders: give it explicit paths of the host's own tests. The install instructions offer to make these changes for you, and the removal instructions offer to take them out.
+Linters, formatters and test runners of the host must not process the manager. Exclude the submodule folder (in the `submodule` mode that is all: no copies exist). In the copy modes also exclude the copied `scripts/ai`, `.opencode/plugins/ai-agent-manager.js` and, with `--with-tests`, `tests/ai`. A test command such as `node --test` without paths would run the manager tests from these folders: give it explicit paths of the host's own tests. The install instructions offer to make these changes for you, and the removal instructions offer to take them out.
 
 Then adapt the manager to the project:
 

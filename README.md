@@ -6,7 +6,7 @@ ai-agent-manager is a dependency-free Node.js (ESM) tool for [OpenCode](https://
 
 The manager does not depend on a vendor. Providers, models, profiles and roles are data files. GPT and Claude are the current seed entries only. OpenCode is the source of the available providers, models and their metadata. The manager invents none of them and tracks no cost or subscription.
 
-Release: 0.2.2. License: not chosen by the owner yet; MIT is recommended in [docs/license.md](docs/license.md).
+Release: 0.2.3. License: [MIT](LICENSE), copyright (c) 2026 anatoliWeb. Third-party licences: [docs/license.md](docs/license.md).
 
 ## Quick Start
 
@@ -30,6 +30,8 @@ Remove:
 Remove AI Agent Manager from this project. Follow the instructions at https://raw.githubusercontent.com/anatoliWeb/ai-agent-manager/main/prompts/REMOVE.en.md
 ```
 
+The install prompt recommends the Git submodule mode: the project tracks `.gitmodules`, the pinned submodule commit, the lock file, a small bootstrap, a one-line plugin launcher and its own agents, config and profiles. It has no copy of `scripts/ai` or `tests/ai`: the engine runs from the submodule.
+
 The short prompt only points the agent at the instructions on the `main` branch. The agent still verifies the source, shows its plan, asks before changing anything, and installs or updates the manager only from a pinned stable release tag (an annotated tag `vMAJOR.MINOR.PATCH` that is reachable from `main` and whose manifest version equals the tag).
 
 The instructions on `main` can change between releases, so read the prompt file if you want to know exactly what the agent will do. The code of the manager itself never comes from `main`: it comes from the tag that the agent verified and shows you. The long manual commands are in [Connect to a project](#connect-to-a-project).
@@ -37,7 +39,7 @@ The instructions on `main` can change between releases, so read the prompt file 
 ## Requirements
 
 - Node.js 20 or newer.
-- OpenCode 1.x. Tested with 1.18.3. The adapter for OpenCode V1 is in `scripts/ai/lib/adapter`. A new OpenCode generation needs a new adapter and is not supported yet.
+- OpenCode 1.x. Tested with 1.18.3. The adapter for OpenCode V1 is in `scripts/ai/lib/adapter`. OpenCode Desktop and CLI 2.x are not supported: there is no adapter, and the manager refuses them with an exact message ([docs/opencode-compatibility.md](docs/opencode-compatibility.md)).
 - Git (used by `doctor`, by the recovery prompt and by the pinned Git integration).
 - The manager has no runtime dependencies. `npm install` is needed only to run lint and format checks.
 
@@ -137,23 +139,27 @@ The main route is the [Quick Start](#quick-start): a short prompt that points an
 | Update  | [prompts/UPDATE.en.md](prompts/UPDATE.en.md)   | [prompts/UPDATE.uk.md](prompts/UPDATE.uk.md)   |
 | Remove  | [prompts/REMOVE.en.md](prompts/REMOVE.en.md)   | [prompts/REMOVE.uk.md](prompts/REMOVE.uk.md)   |
 
-The install instructions recommend a Git submodule: the agent finds the newest stable tag, verifies it, adds the manager as a submodule (default path `tools/ai-agent-manager`), checks the tag out, makes a dry run, installs, checks which providers and models really exist, proposes a profile and checks the Git state. The host then commits `.gitmodules`, the submodule pointer (the pinned commit), the lock file and the bootstrap.
+The install instructions recommend the Git submodule mode (`submodule`, no engine copy): the agent finds the newest stable tag, verifies it, adds the manager as a submodule (default path `tools/ai-agent-manager`), checks the tag out, makes a dry run, installs, checks which providers and models really exist, proposes a profile and checks the Git state. The host then commits `.gitmodules`, the submodule pointer (the pinned commit), the lock file, the bootstrap, the one-line plugin launcher `.opencode/plugins/ai-agent-manager.js` and its own `.opencode/agents`, `.opencode/config` and `.opencode/profiles`. `scripts/ai` and `tests/ai` are not copied into the host; the manager tests run inside the submodule.
 
-By hand, run from the project directory. `--root` selects the host project, `--from` points to a local clone (or a submodule) of this repository, and `--version` refuses a clone whose manifest version differs.
+By hand, run from the project directory. `--root` selects the host project, `--from` points to the submodule (or another local clone) of this repository, and `--version` refuses a clone whose manifest version differs. The commands are plain `node` and `git` calls, so they do not depend on npm, pnpm or yarn.
 
 ```powershell
 git submodule add https://github.com/anatoliWeb/ai-agent-manager.git tools/ai-agent-manager
-git -C tools/ai-agent-manager checkout --detach v0.2.2
-node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.2 --dry-run
-node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.2
-node scripts/ai/ai-agent.mjs doctor
-node scripts/ai/ai-agent.mjs validate
-node scripts/ai/ai-agent.mjs git status
+git -C tools/ai-agent-manager checkout --detach v0.2.3
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.3 --dry-run
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.3
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . doctor
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . validate
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . git status
 ```
 
-Without a submodule, clone the repository next to the project and use that folder in `--from`. Before you trust a tag, check that it is annotated, reachable from `origin/main` and that its `scripts/ai/manifest.json` version equals the tag; the instruction files list the exact commands.
+Use the tag of the release you install in place of `v0.2.3` and `0.2.3`. When the host has a `package.json`, the installer adds the scripts `ai-agent` (`node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root .`) and `ai:prepare`; run them with your package manager, for example `npm run ai-agent -- doctor` or `pnpm ai-agent doctor`. Without a `package.json` it skips the scripts and never creates the file.
 
-What `install` does:
+A host that already runs in `pinned` or `vendored` mode moves to the submodule mode with `install --from tools/ai-agent-manager --version <x.y.z> --git-mode submodule`: a dry run first, then `--yes` (it backs up and removes the engine copies, never commits, and `install --rollback` undoes it). Details: [docs/git-integration.md](docs/git-integration.md#migration-of-a-pinned-or-vendored-host).
+
+Without a submodule (a host that is not a Git repository, or one that does not want a submodule), clone the repository next to the project and use that folder in `--from`; this installs in the copy modes below. Before you trust a tag, check that it is annotated, reachable from `origin/main` and that its `scripts/ai/manifest.json` version equals the tag; the instruction files list the exact commands.
+
+What `install` does in the copy modes (`pinned`, `vendored`; in the submodule mode nothing of the engine is copied):
 
 - Engine files (`scripts/ai/**`, `.opencode/plugins/**`) are managed. They are copied and updated. A file that the project changed is never overwritten; it is reported as a conflict and the command exits with 1. `--force` overwrites after a backup.
 - Seed files (`.opencode/config/`, `.opencode/profiles/`, `.opencode/agents/`) are copied only when missing. A customized copy is kept. An unmodified copy is updated.
@@ -165,9 +171,11 @@ What `install` does:
 
 `ai-agent version` prints the installed version, the lock source and the number of locally modified managed files.
 
-### Pinned Git integration
+### Git modes
 
-A project without a lock file is installed in `pinned` mode. The project commits the lock file, the bootstrap `.opencode/ai-agent-bootstrap.mjs` and its own agents, settings and OpenSpec files. The engine (`scripts/ai/**` and the plugin) and the generated files are restored from the pinned version and ignored by Git. A project installed with v0.1.0 stays in `vendored` mode (the engine is tracked) until you run `ai-agent git untrack --yes`.
+`submodule` (recommended, see above), `pinned` and `vendored` are alternatives; one project uses one mode, and the installer refuses a copy mode next to a registered submodule. The mode is the field `gitMode` of the lock file.
+
+A project without a lock file and without a registered submodule is installed in `pinned` mode. The project commits the lock file, the bootstrap `.opencode/ai-agent-bootstrap.mjs` and its own agents, settings and OpenSpec files. The engine (`scripts/ai/**` and the plugin) and the generated files are restored from the pinned version and ignored by Git. A project installed with v0.1.0 stays in `vendored` mode (the engine is tracked) until you run `ai-agent git untrack --yes` (to `pinned`) or migrate it to the submodule mode.
 
 ```powershell
 node scripts/ai/ai-agent.mjs git status
@@ -185,7 +193,7 @@ There is no automatic update. Fetch the clone, check out the new tag, run `insta
 - The manager stores no secrets. Provider logins stay in OpenCode.
 - The supervised server binds to a loopback address only. A non-loopback host is refused unless a test sets `AI_OPENCODE_ALLOW_REMOTE_BIND=1`.
 - The web panel binds to a loopback address only, checks the `Host` header, needs a token for every write and returns no secrets, prompts or file contents. The token protects against other web pages and DNS rebinding, not against another operating-system account on the same computer: the panel is a single-user local tool.
-- The AI Advisor sends only aggregated numbers, only on your action, and runs the model in an empty folder with an isolated OpenCode config and an agent without tools.
+- The AI Advisor sends only aggregated numbers, only on your action, and runs the model in an empty folder with your real global OpenCode providers and login. It stays without tools through a per-run agent with every permission denied, an inline config with a top-level deny, MCP servers switched off by name and the project config disabled; your global `AGENTS.md` still reaches the model ([docs/advisor.md](docs/advisor.md)).
 - The bootstrap verifies the commit and the checksums before it writes a file.
 - Files under `.opencode/runtime/` and `.opencode/local.json` are local and must not be committed.
 - Details: [docs/security.md](docs/security.md).
@@ -199,31 +207,31 @@ $env:AI_INTEGRATION = "1"; npm run test:integration
 
 - `npm test` runs the unit tests (`tests/ai/*.test.mjs`). They use temporary copies of the registries and fake servers. They need no network and no account.
 - The integration tests start a real OpenCode against a local mock provider. They are skipped unless `AI_INTEGRATION=1`.
-- Verified in v0.1.0: a Windows host with OpenCode in WSL Debian; unit tests with fake servers; real OpenCode against a local mock provider.
-- Not verified: real paid provider requests (none were made for the release tests), native Linux and macOS, the interactive TUI.
+- Verified: a Windows host with OpenCode 1.18.3 in WSL Debian; unit tests with fake servers; real OpenCode against a local mock provider; the plugin, a lite launch and supervised runs; in the interactive TUI of 1.18.3 (pseudo terminal) the plugin loads, records statistics and registers slots, and the lease hook runs. Matrix and method: [docs/opencode-compatibility.md](docs/opencode-compatibility.md).
+- Not verified: real paid provider requests (none were made for the release tests), native Linux and macOS, a lease conflict, the slot queue and a permission prompt inside a TUI session, OpenCode Desktop and CLI 2.x (not supported).
 
 A short summary of the tests is in [docs/testing.md](docs/testing.md). Evidence tables: [docs/uk/verification.md](docs/uk/verification.md) and [docs/uk/testing.md](docs/uk/testing.md) (Ukrainian).
 
 ## Limitations
 
-- Native Linux and macOS and the interactive TUI are not tested.
+- Native Linux and macOS are not tested. In the interactive TUI only the loading of the plugin (statistics, slot registration, the lease hook) was verified; a lease conflict, the slot queue and a permission prompt inside a TUI session were not driven.
 - There is no global limit for several coordinators.
 - A stuck shell command started by OpenCode itself is not detected.
 - File leases do not cover `bash`.
-- Only OpenCode 1.x has an adapter.
+- OpenCode support: only 1.x. It was verified on 1.18.3 (CLI in WSL; plugin, lite and supervised runs; loading of the plugin in the TUI). OpenCode Desktop and CLI 2.x are NOT supported: there is no adapter, and the manager refuses them with an exact message (checked on 2.5.1). Only project `AGENTS.md`, `instructions`, role files and the configuration from `apply --force` are read by 2.x; the plugin, statistics, slots and leases do not work there ([docs/opencode-compatibility.md](docs/opencode-compatibility.md)).
 - One manager instance serves one project. There is no central panel for several projects and no shared statistics between projects.
 - Nothing is optimized automatically. Recommendations of the analytics and the AI Advisor are proposals; nothing changes without your confirmation. There is no adaptive routing and no token-saving library, and neither is planned in this release.
 - The web panel is a single-user local tool: its token does not protect against another operating-system account on the same computer ([docs/security.md](docs/security.md#web-panel)).
 - `opencode models` and `opencode providers list` can be slow; commands that call them (`doctor`, `models --check`, `providers --check`, the advisor) wait for them.
 - The pinned mode needs Git and network access (or a cache, a submodule or `--from`) on a new machine.
-- The engine must live at `scripts/ai/` and the plugin at `.opencode/plugins/` of the project.
+- In the copy modes (`pinned`, `vendored`) the engine lives at `scripts/ai/` and the plugin at `.opencode/plugins/` of the project. In the submodule mode the engine lives in the submodule and `.opencode/plugins/ai-agent-manager.js` is a launcher.
 
 Open and planned work, with the status of each task, is in [openspec/changes/roadmap-after-v0-1/tasks.md](openspec/changes/roadmap-after-v0-1/tasks.md). The OpenSpec requirements are in [openspec/specs](openspec/specs); the history of the change that built the manager is in [docs/history](docs/history).
 
 ## Documentation
 
 - [docs/README.md](docs/README.md): index of the English documents.
-- [docs/installation.md](docs/installation.md), [docs/configuration.md](docs/configuration.md), [docs/updating.md](docs/updating.md), [docs/git-integration.md](docs/git-integration.md), [docs/commands.md](docs/commands.md), [docs/models-and-profiles.md](docs/models-and-profiles.md), [docs/statistics.md](docs/statistics.md), [docs/analytics.md](docs/analytics.md), [docs/advisor.md](docs/advisor.md), [docs/web-panel.md](docs/web-panel.md), [docs/architecture.md](docs/architecture.md), [docs/troubleshooting.md](docs/troubleshooting.md), [docs/security.md](docs/security.md), [docs/examples.md](docs/examples.md), [docs/testing.md](docs/testing.md), [docs/license.md](docs/license.md).
+- [docs/installation.md](docs/installation.md), [docs/configuration.md](docs/configuration.md), [docs/updating.md](docs/updating.md), [docs/git-integration.md](docs/git-integration.md), [docs/commands.md](docs/commands.md), [docs/models-and-profiles.md](docs/models-and-profiles.md), [docs/statistics.md](docs/statistics.md), [docs/analytics.md](docs/analytics.md), [docs/advisor.md](docs/advisor.md), [docs/web-panel.md](docs/web-panel.md), [docs/architecture.md](docs/architecture.md), [docs/troubleshooting.md](docs/troubleshooting.md), [docs/security.md](docs/security.md), [docs/opencode-compatibility.md](docs/opencode-compatibility.md), [docs/examples.md](docs/examples.md), [docs/testing.md](docs/testing.md), [docs/license.md](docs/license.md).
 - [README.uk.md](README.uk.md) and [docs/uk/README.md](docs/uk/README.md): the documentation in Ukrainian.
 - [prompts/INSTALL.en.md](prompts/INSTALL.en.md), [prompts/UPDATE.en.md](prompts/UPDATE.en.md), [prompts/REMOVE.en.md](prompts/REMOVE.en.md) and their Ukrainian twins `*.uk.md`: instructions for an AI coding agent.
 - [CHANGELOG.md](CHANGELOG.md), [.env.example](.env.example).

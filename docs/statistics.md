@@ -37,6 +37,15 @@ Text fields (for example an error message) are redacted and cut to 120 character
 
 Cost, prices, subscriptions, prompts, responses, headers and file contents. This is a rule of the repository: statistics never record them, and a feature that needs them is not added.
 
+## What a real session reports
+
+Checked on OpenCode 1.18.3 with a free model (Lite mode, `opencode run` with the plugin loaded):
+
+- A message that finished gives one `message` record with `tokens.input`, `tokens.output`, `tokens.reasoning`, `tokens.cacheRead`, `tokens.cacheWrite` and `durationMs`. Cache tokens are not part of `input`; a prompt that is read from the cache shows a small `input` and a large `cacheRead`.
+- A failed request gives an `error` record with the class (for example `auth` for an expired key, an expired login or a failed OAuth refresh such as `token refresh failed`, `refresh token is invalid` or `invalid_grant`) and `durationMs`, and no tokens (an error carries no token counts). The HTTP status is stored only when OpenCode reported one. A rate-limited request that OpenCode retries gives one `retry` record per attempt.
+- OpenCode reports no cost. Nothing about cost is stored. A value that was not reported is shown as `-` in the table and as an empty cell in CSV, never as zero.
+- Every record of a run carries `task` while a task is current ([analytics.md](analytics.md)).
+
 ## Deduplication
 
 A record may carry an `id`:

@@ -76,7 +76,9 @@ Rules:
 
 - An unknown version (could not be read) selects the default adapter with the warning `OpenCode version unknown; using the default adapter`.
 - An unsupported version: a supervised run ends `failed` with the message `... has no adapter (supported: 1.x); automatic switching is unavailable ...`. No request is sent to OpenCode.
-- The manager never upgrades or downgrades OpenCode. The message advises adding an adapter.
+- The manager never upgrades or downgrades OpenCode. The message advises adding an adapter. There is no adapter for OpenCode 2.x, and `lite` is no way around this: the version check refuses `apply` and a `lite` run on 2.x too (exit code 2, before any file is written), and the 1.x plugin does not load on 2.x. What still works on 2.x without an adapter: project `AGENTS.md`, `instructions` globs, `.opencode/agents/*.md` and the configuration written by `ai-agent apply --force`. The measurements are in [opencode-compatibility.md](opencode-compatibility.md).
+- A `lite` run reads the OpenCode version live (it does not trust the cache of `opencode-version.json`), so a changed OpenCode is noticed at once.
+- The server module `server.mjs` refuses a readiness route that answers with a web page instead of JSON (the answer of OpenCode 2.x), and the supervised start ends with an error.
 - Only supervised runs choose the adapter. `apply`, `use`, `install` and a `lite` run generate the configuration with the default adapter (`opencode-v1`); a version other than 1.x is stopped by the version check (see [commands.md](commands.md)).
 
 ### How to add an adapter for another OpenCode generation
@@ -227,3 +229,13 @@ There are no artificial paid probes. With `AI_AUTO_RECOVERY=false` (`autoRecover
 In a host project in `pinned` mode the engine (`scripts/ai/**`, `.opencode/plugins/ai-agent-manager.js`) and the generated files are ignored by Git, while the lock file, the bootstrap and the own settings are tracked; the table of file classes: [git-integration.md](git-integration.md#file-classes).
 
 State between sessions is kept only in `.opencode/runtime/`; writes are atomic (a temporary file and a rename) under a lock file with detection of a stale lock. This allows several sessions and sub-agents to write at the same time.
+
+## Agent slots and stale entries
+
+Active agents and the queue are kept in `.opencode/runtime/slots.json` (file leases in `leases.json`). An entry records the pid and the operating system of the process that wrote it and the time of its last activity (the heartbeat).
+
+- An entry is stale when its heartbeat is older than `staleSeconds` (the built-in default is 14400 seconds, 4 hours). Besides, when the entry was written on the same operating system as the reader, it is stale as soon as its pid is dead.
+- An entry written by another operating system is removed only by age. This is the case when Windows and WSL work on one project: a Windows process cannot check a pid of WSL, and the other way round.
+- The heartbeat is refreshed by assistant messages and tool events of the session (and of its sub-agents).
+- A slot is released when the session goes idle, when a delegated `task` call ends as `completed` or `error`, and when the session is deleted. The leases of the session are released at the same moments.
+- To clear the state by hand, for example after a crash, run `node scripts/ai/ai-agent.mjs slots clear --yes`. Without `--yes` the command returns 2 and deletes nothing ([commands.md](commands.md)).

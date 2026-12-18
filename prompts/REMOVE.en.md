@@ -8,8 +8,9 @@ These are the full instructions for an AI coding agent. A user starts them with 
 - `<submodule-dir>`: the directory of the manager inside the host. It is the `submodule` field of the lock file `.opencode/ai-agent-manager.lock.json`, if the lock has one.
 - `<engine-dir>`: the folder whose engine runs the removal (see Step 3).
 - `<export-file>`: a new file outside `.opencode/runtime` for the exported statistics, chosen by the user.
+- `<ai-agent>`: the command that runs the manager from `<project-dir>`. In the submodule mode (`gitMode` `submodule` in the lock) it is `node <submodule-dir>/scripts/ai/ai-agent.mjs --root .`, because the host keeps no copy of the engine. In the copy modes `pinned` and `vendored` it is `node scripts/ai/ai-agent.mjs`.
 
-The official repository is `https://github.com/anatoliWeb/ai-agent-manager.git`. Run every `ai-agent` command from `<project-dir>` as `node scripts/ai/ai-agent.mjs <command>`, unless a step says otherwise.
+The official repository is `https://github.com/anatoliWeb/ai-agent-manager.git`. Run every `ai-agent` command from `<project-dir>` as `<ai-agent> <command>`, unless a step says otherwise.
 
 ## Source and safety
 
@@ -28,14 +29,14 @@ The official repository is `https://github.com/anatoliWeb/ai-agent-manager.git`.
 Run from `<project-dir>`:
 
 ```text
-node scripts/ai/ai-agent.mjs version
-node scripts/ai/ai-agent.mjs git status
-node scripts/ai/ai-agent.mjs slots
+<ai-agent> version
+<ai-agent> git status
+<ai-agent> slots
 ```
 
-Note from the output (and from the lock file `.opencode/ai-agent-manager.lock.json`): `version`, `gitMode` (`vendored` or `pinned`) and `submodule`. If there is no lock file and no managed block in `.gitignore`, the manager is not installed: tell the user and stop. If the installed version is 0.1.0, the command `uninstall --managed` does not exist in it: tell the user to update first with `UPDATE.en.md`, or to run the removal with a verified newer engine (Step 3).
+Note from the output (and from the lock file `.opencode/ai-agent-manager.lock.json`): `version`, `gitMode` (`vendored`, `pinned` or `submodule`) and `submodule`. If there is no lock file and no managed block in `.gitignore`, the manager is not installed: tell the user and stop. If the installed version is 0.1.0, the command `uninstall --managed` does not exist in it: tell the user to update first with `UPDATE.en.md`, or to run the removal with a verified newer engine (Step 3).
 
-Also check `git status --short` and tell the user about uncommitted changes. If agents are active (`slots`) or a panel is running (`node scripts/ai/ai-agent.mjs web status`), tell the user: the removal deletes the runtime state. Stop the panel with `node scripts/ai/ai-agent.mjs web stop` only after the user agrees, and let active agents finish.
+Also check `git status --short` and tell the user about uncommitted changes. If agents are active (`slots`) or a panel is running (`<ai-agent> web status`), tell the user: the removal deletes the runtime state. Stop the panel with `<ai-agent> web stop` only after the user agrees, and let active agents finish.
 
 ## Step 2: Explain the plan and ask what to keep
 
@@ -43,6 +44,7 @@ Tell the user what the removal does and does not do:
 
 - It removes the manager files of the lock file whose content still equals the lock, the lock file, the bootstrap, the generated OpenCode configuration (only files with the generated marker), the scripts `ai-agent` and `ai:prepare` in `package.json` when they still have the manager's value, the managed block of `.gitignore`, the managed block of `.gitattributes`, and `.opencode/runtime`.
 - Files that you or the user put into `.opencode/runtime/` yourselves are kept and listed (the plan says `keep: .opencode/runtime/ (files the manager did not create: ...)`); the manager's own state files, the statistics and the folder `backups` are removed. Any backup that must survive (for example a copy of `local.json`) has to be kept elsewhere, outside `.opencode/runtime/`.
+- In the submodule mode there are no managed engine files: it removes the plugin launcher `.opencode/plugins/ai-agent-manager.js` (when it still equals the lock), the bootstrap, the lock file and the items above, and it prints the Git steps for the submodule.
 - It keeps managed files that were changed locally, the project's own agents, registries and profiles, `.opencode/local.json`, `AGENTS.md`, OpenSpec and every other project file, and any foreign `opencode.jsonc`.
 - It does not remove the submodule: that is a separate step with its own confirmation (Step 5).
 
@@ -54,7 +56,7 @@ Ask the user what to keep:
 
 ## Step 3: Show the removal plan
 
-The removal runs from an engine that is not deleted by the removal itself. Use the manager source folder: `<engine-dir>` is `<submodule-dir>` when the host has a submodule, or the local clone of the manager that the lock file points to. Check that the folder is at the locked commit (`git -C <engine-dir> rev-parse HEAD` equals the `commit` of the lock file). If there is no such folder, `<engine-dir>` is `.` and the command is `node scripts/ai/ai-agent.mjs ...`.
+The removal runs from an engine that is not deleted by the removal itself. Use the manager source folder: `<engine-dir>` is `<submodule-dir>` when the host has a submodule, or the local clone of the manager that the lock file points to. Check that the folder is at the locked commit (`git -C <engine-dir> rev-parse HEAD` equals the `commit` of the lock file). If there is no such folder, `<engine-dir>` is `.` and the command is `<ai-agent> ...`.
 
 Run the plan; it changes nothing and exits with code 2:
 
@@ -62,7 +64,7 @@ Run the plan; it changes nothing and exits with code 2:
 node <engine-dir>/scripts/ai/ai-agent.mjs --root <project-dir> uninstall --managed [--keep-runtime] [--export-stats <export-file>]
 ```
 
-Show the plan to the user. It lists the lines `remove:`, `keep (changed locally):`, `keep:` and `never touched:`, and `export:` when you passed `--export-stats`. If the plan names a file that you did not expect, stop and ask.
+Show the plan to the user. It lists the lines `remove:` (in the submodule mode: the launcher, the bootstrap and the lock file, but no `managed file(s)` line), `keep (changed locally):`, `keep:` and `never touched:`, and `export:` when you passed `--export-stats`. If the plan names a file that you did not expect, stop and ask.
 
 ## Step 4: Confirm and remove the managed files
 

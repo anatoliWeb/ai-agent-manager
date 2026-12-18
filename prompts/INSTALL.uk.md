@@ -8,8 +8,9 @@ English: [INSTALL.en.md](INSTALL.en.md)
 - `<submodule-dir>`: каталог менеджера всередині господаря, типово `tools/ai-agent-manager` (запитай користувача, див. Крок 2).
 - `<stable-tag>`: найновіший стабільний тег релізу, наприклад `v1.2.3`.
 - `<x.y.z>`: та сама версія без літери `v`.
+- `<ai-agent>`: команда, що запускає менеджер із `<project-dir>`. У режимі submodule це `node <submodule-dir>/scripts/ai/ai-agent.mjs --root .`, бо господар не тримає копії рушія. У режимах копіювання `pinned` і `vendored` це `node scripts/ai/ai-agent.mjs`.
 
-Офіційний репозиторій: `https://github.com/anatoliWeb/ai-agent-manager.git`. Кожну команду `ai-agent` виконуй із `<project-dir>` як `node scripts/ai/ai-agent.mjs <команда>`.
+Офіційний репозиторій: `https://github.com/anatoliWeb/ai-agent-manager.git`. Кожну команду `ai-agent` виконуй із `<project-dir>` як `<ai-agent> <команда>`.
 
 ## Джерело і безпека
 
@@ -37,9 +38,11 @@ English: [INSTALL.en.md](INSTALL.en.md)
 
 ## Крок 2: Обери спосіб
 
-Рекомендовано: Git-субмодуль. Репозиторій менеджера додається до господаря як субмодуль на стабільному тезі, а встановлювач запускається з цього каталогу. Тоді господар комітить `.gitmodules` і вказівник субмодуля, які фіксують точний коміт. Типовий шлях: `tools/ai-agent-manager`. Запитай користувача про шлях і використай його відповідь як `<submodule-dir>`.
+Рекомендовано: режим submodule (прямий). Репозиторій менеджера додається до господаря як Git-субмодуль на стабільному тезі, а встановлювач запускається з цього каталогу. Господар комітить `.gitmodules`, вказівник субмодуля (він фіксує точний коміт), lock-файл, bootstrap, однорядковий лаунчер плагіна `.opencode/plugins/ai-agent-manager.js`, що підвантажує плагін субмодуля, і власні агенти, конфігурацію та профілі. Копії `scripts/ai` чи `tests/ai` у господарі немає: рушій працює із субмодуля, а тести менеджера запускаються всередині нього. Типовий шлях: `tools/ai-agent-manager`. Запитай користувача про шлях і використай його відповідь як `<submodule-dir>`; у назвах тек він може мати лише літери, цифри, `.`, `_` і `-`, розділені `/` (без пробілів чи інших символів), інакше встановлювач його відхилить.
 
-Альтернатива: `install --from <клон>` з іншого локального клону менеджера (наприклад, сусіднього каталогу). Клон поза господарем теж зафіксовано: lock-файл записує його коміт і remote, а bootstrap за потреби клонує цей коміт. Використай її, коли господар не є Git-репозиторієм або користувач не хоче субмодуль. Для режиму pinned клон менеджера має бути чистим Git-клоном із https- або ssh-адресою `origin`.
+Альтернатива (режими копіювання): `install --from <клон>` з іншого локального клону менеджера (наприклад, сусіднього каталогу). Тоді менеджер копіюється в господаря, а lock-файл має режим `pinned` (копії рушія ігнорує Git, а bootstrap відновлює їх із записаного коміту й remote) або `vendored` (господар відстежує копії). Використай її лише тоді, коли господар не є Git-репозиторієм або користувач не хоче субмодуль. Зареєстрований субмодуль не поєднується з режимом копіювання: встановлювач відмовляє як у двох інтеграціях.
+
+Господаря, що вже має lock-файл у режимі `pinned` або `vendored` і хоче режим submodule, мігрують командою `<submodule-dir>/scripts/ai/ai-agent.mjs --root <project-dir> install --from <submodule-dir> --version <x.y.z> --git-mode submodule`, спершу як пробний запуск, потім із `--yes` після дозволу користувача (подробиці в `UPDATE.uk.md`, Крок 10). Не починай її як частину свіжого встановлення.
 
 Скажи користувачеві, який спосіб обираєш і чому.
 
@@ -88,7 +91,7 @@ git -C <submodule-dir> rev-parse HEAD
 node <submodule-dir>/scripts/ai/ai-agent.mjs --root <project-dir> install --from <submodule-dir> --version <x.y.z> --dry-run
 ```
 
-Прочитай увесь план. Повідом, що буде створено, оновлено чи залишено, і режим Git (`git mode: pinned` для проєкту без lock-файла, коли джерело це чистий Git-клон із https- або ssh-адресою `origin`; інакше режим повертається до `vendored`, і вивід про це каже). Якщо в плані є конфлікти або код виходу не 0, зупинись і запитай користувача. Не додавай `--force`. Якщо в проєкті немає `package.json`, встановлювач пропускає скрипти `ai-agent` і `ai:prepare` (файла він не створює); скажи про це користувачеві й користуйся `node scripts/ai/ai-agent.mjs` напряму.
+Прочитай увесь план. Повідом, що буде створено, оновлено чи залишено, і режим Git: `git mode: submodule` для зареєстрованого субмодуля в проєкті без lock-файла; для клону, що не є зареєстрованим субмодулем, `pinned`, коли це чистий Git-клон із https- або ssh-адресою `origin`, інакше `vendored` (вивід про це каже). Встановлювач відмовляє, якщо в субмодулі є незафіксовані зміни, він не стоїть на тезі релізу `v<x.y.z>` або не має https- чи ssh-адреси `origin`, а також відмовляє на `--with-tests` у режимі submodule. Якщо в плані є конфлікти або код виходу не 0, зупинись і запитай користувача. Не додавай `--force`. Якщо в проєкті немає `package.json`, встановлювач пропускає скрипти `ai-agent` і `ai:prepare` (файла він не створює); скажи про це користувачеві й користуйся командою `node <submodule-dir>/scripts/ai/ai-agent.mjs --root .` напряму.
 
 ## Крок 6: Встанови
 
@@ -98,11 +101,11 @@ node <submodule-dir>/scripts/ai/ai-agent.mjs --root <project-dir> install --from
 node <submodule-dir>/scripts/ai/ai-agent.mjs --root <project-dir> install --from <submodule-dir> --version <x.y.z>
 ```
 
-Повідом вивід. Коли джерело це зареєстрований субмодуль, у виводі є рядок `submodule: <шлях> (recorded in the lock)` або `субмодуль: <шлях> (записано в lock-файл)` залежно від мови виводу, а перед змінами наявних файлів шлях до резервної копії.
+Повідом вивід. Коли джерело це зареєстрований субмодуль, у виводі є рядок `submodule: <шлях> (recorded in the lock)` або `субмодуль: <шлях> (записано в lock-файл)` залежно від мови виводу, а перед змінами наявних файлів шлях до резервної копії. Для зареєстрованого субмодуля там також є рядок `git mode: submodule; ...` (`режим git: submodule; ...`). Переконайся, що в господарі не створилося каталогів `scripts/ai` чи `tests/ai`.
 
 ## Крок 7: OpenCode і OpenSpec
 
-- OpenCode: встановлювач генерує `.opencode/opencode.jsonc` (локальний overlay) і в корені господаря `opencode.jsonc` з рядком `// ai-agent-manager:generated` угорі та ставить плагін `.opencode/plugins/ai-agent-manager.js`. Кореневий `opencode.jsonc` без цього рядка чужий: його не чіпають. Якщо вивід каже, що чужий файл блокує overlay, повідом про це й не перезаписуй його. Скажи користувачеві перезапустити OpenCode, щоб він завантажив плагін і конфігурацію.
+- OpenCode: встановлювач генерує `.opencode/opencode.jsonc` (локальний overlay) і в корені господаря `opencode.jsonc` з рядком `// ai-agent-manager:generated` угорі та записує плагін `.opencode/plugins/ai-agent-manager.js`: у режимі submodule це лаунчер (один рядок `export`, що підвантажує плагін субмодуля, а корінь проєкту бере в OpenCode), у режимах копіювання це скопійований плагін. Якщо OpenCode працює у WSL, а господар лежить на диску Windows, скажи про це користувачеві й після перезапуску перевір, що плагін завантажився (`<ai-agent> doctor`, `<ai-agent> stats`). Кореневий `opencode.jsonc` без цього рядка чужий: його не чіпають. Якщо вивід каже, що чужий файл блокує overlay, повідом про це й не перезаписуй його. Скажи користувачеві перезапустити OpenCode, щоб він завантажив плагін і конфігурацію.
 - OpenSpec: лиши `openspec/` і `AGENTS.md` як є. Не редагуй їх, доки користувач не попросить. Можеш запропонувати додати в `AGENTS.md` рядок із посиланням на правила менеджера й додай його лише за згоди користувача.
 
 ## Крок 8: Агенти і профіль
@@ -110,15 +113,15 @@ node <submodule-dir>/scripts/ai/ai-agent.mjs --root <project-dir> install --from
 Ніколи не припускай, що GPT чи Claude існують. Виконай:
 
 ```text
-node scripts/ai/ai-agent.mjs providers --check
-node scripts/ai/ai-agent.mjs models --check
-node scripts/ai/ai-agent.mjs profiles
+<ai-agent> providers --check
+<ai-agent> models --check
+<ai-agent> profiles
 ```
 
 За виводом знайди, до яких провайдерів виконано вхід і які моделі реєстру OpenCode перелічує. Запропонуй профіль: `hybrid`, `economy` і `quality` потребують двох дозволених провайдерів, до яких виконано вхід; `gpt-only` і `claude-only` потребують одного. Якщо жоден профіль не підходить, скажи про це й нічого не вигадуй. Застосуй профіль лише після підтвердження користувача:
 
 ```text
-node scripts/ai/ai-agent.mjs use <profile>
+<ai-agent> use <profile>
 ```
 
 Власні агенти проєкту лишаються в `.opencode/agents`, його реєстри в `.opencode/config`, а його профілі в `.opencode/profiles`. Встановлювач копіює ці насіннєві файли лише за відсутності й зберігає змінену копію. Не перезаписуй їх. Якщо файл ролі посилається на файл на кшталт `AGENTS.md`, якого в проєкті немає, повідом користувача й не створюй його без прохання.
@@ -133,29 +136,30 @@ node scripts/ai/ai-agent.mjs use <profile>
 - `AI_WEB_ENABLED=1`, `AI_WEB_PORT`, `AI_WEB_AUTO_PORT`: необов'язкова вебпанель (типово вимкнена).
 - `AI_MAX_AGENTS`: ліміт одночасних агентів (типово 5).
 
-Ті самі ключі можна задати для комп'ютера командою `node scripts/ai/ai-agent.mjs config set <ключ> <значення>`. Нічого не задавай без прохання користувача.
+Ті самі ключі можна задати для комп'ютера командою `<ai-agent> config set <ключ> <значення>`. Нічого не задавай без прохання користувача.
 
 ## Крок 10: Git: ігнорування і відстеження
 
 Виконай:
 
 ```text
-node scripts/ai/ai-agent.mjs git status
+<ai-agent> git status
 ```
 
 Переконайся, що керований блок у `.gitignore` (між `# >>> ai-agent-manager (managed)` і `# <<< ai-agent-manager`) існує і що встановлювач створив або оновив такий самий блок у `.gitattributes` (рядки для `.opencode/ai-agent-bootstrap.mjs` і `.opencode/ai-agent-manager.lock.json`, обидва `text eol=lf`). Не створюй коміт, якщо користувач не просить. Повідом такий перелік:
 
-- слід закомітити: `.gitmodules` і вказівник субмодуля `<submodule-dir>` (спосіб із субмодулем), `.opencode/ai-agent-manager.lock.json`, `.opencode/ai-agent-bootstrap.mjs`, власні `.opencode/agents`, `.opencode/config` і `.opencode/profiles` проєкту, зміни в `package.json`, `.gitignore` і `.gitattributes` (керований блок `.gitattributes` тримає bootstrap на кінцях рядків LF незалежно від `core.autocrlf`; закомітьте `.gitattributes` разом із bootstrap);
-- ігнорується: `.opencode/runtime/`, `.opencode/local.json`, `.opencode/opencode.jsonc`, а в режимі `pinned` ще відновлений рушій (`scripts/ai/`, плагін) і згенеровані файли. Шлях субмодуля в блок ігнорування не потрапляє ніколи.
+- слід закомітити: `.gitmodules` і вказівник субмодуля `<submodule-dir>` (спосіб із субмодулем), `.opencode/ai-agent-manager.lock.json`, `.opencode/ai-agent-bootstrap.mjs`, власні `.opencode/agents`, `.opencode/config` і `.opencode/profiles` проєкту, зміни в `package.json`, `.gitignore` і `.gitattributes` (керований блок `.gitattributes` тримає bootstrap і lock-файл на кінцях рядків LF незалежно від `core.autocrlf`; закомітьте `.gitattributes` разом із bootstrap);
+- ще слід закомітити в режимі submodule: лаунчер `.opencode/plugins/ai-agent-manager.js`;
+- ігнорується: `.opencode/runtime/`, `.opencode/local.json`, `.opencode/opencode.jsonc`, згенерований кореневий `opencode.jsonc`, а в режимі `pinned` ще відновлений рушій (`scripts/ai/`, плагін). У режимі submodule від рушія не ігнорується нічого, бо нічого не копіюється. Шлях субмодуля в блок ігнорування не потрапляє ніколи.
 
-Якщо проєкт раніше встановлено в режимі `vendored`, не виконуй `git untrack`. Скажи користувачеві, що існує `node scripts/ai/ai-agent.mjs git untrack` (без `--yes` це пробний запуск), і дай йому вирішити.
+Якщо проєкт раніше встановлено в режимі `vendored`, не виконуй `git untrack`. Скажи користувачеві, що існує `<ai-agent> git untrack` (без `--yes` це пробний запуск), і дай йому вирішити.
 
 ## Крок 11: Виключи менеджер зі власних перевірок господаря
 
 Власні лінтер, форматер і запускач тестів господаря не повинні обробляти менеджер. Скажи користувачеві, що виключити:
 
-- каталог субмодуля `<submodule-dir>`;
-- скопійований рушій `scripts/ai`, плагін `.opencode/plugins/ai-agent-manager.js` і `tests/ai` (є лише з `--with-tests`);
+- каталог субмодуля `<submodule-dir>` (у режимі submodule це все: копій у господарі немає);
+- лише в режимах копіювання: скопійований рушій `scripts/ai`, плагін `.opencode/plugins/ai-agent-manager.js` і `tests/ai` (є з `--with-tests`);
 - команда тестів на кшталт `node --test` без шляхів запустила б тести менеджера з цих каталогів: задай їй явні шляхи власних тестів господаря.
 
 Запропонуй внести ці зміни у власні конфігураційні файли господаря (файли ігнорування чи списки виключень його лінтера, форматера й скриптів тестів). Роби це лише за згоди користувача й повідом, які файли змінив.
@@ -174,32 +178,32 @@ node .opencode/ai-agent-bootstrap.mjs --check
 node .opencode/ai-agent-bootstrap.mjs
 ```
 
-або `npm run ai:prepare`, коли в `package.json` є такий скрипт. Bootstrap ініціалізує субмодуль, перевіряє його за lock-файлом і відновлює рушій. Якщо менеджер додано звичайним клоном, bootstrap клонує зафіксований коміт із `remote`, записаного в lock-файлі.
+або `npm run ai:prepare`, коли в `package.json` є такий скрипт. Bootstrap ініціалізує субмодуль, перевіряє його за lock-файлом (коміт, тег, маніфест, контрольні суми) і виконує локальне налаштування (згенерована конфігурація, керовані блоки, скрипти `package.json`). У режимі submodule він ніколи не копіює рушій, а чистий `git status` після нього це очікуваний результат. У режимах копіювання він ще й відновлює рушій; якщо менеджер додано звичайним клоном, bootstrap клонує зафіксований коміт із `remote`, записаного в lock-файлі.
 
 ## Крок 13: Перевір встановлення
 
 Виконай:
 
 ```text
-node scripts/ai/ai-agent.mjs doctor
-node scripts/ai/ai-agent.mjs validate
-node scripts/ai/ai-agent.mjs version
-node scripts/ai/ai-agent.mjs status
+<ai-agent> doctor
+<ai-agent> validate
+<ai-agent> version
+<ai-agent> status
 ```
 
-Повідом проблеми з точним виводом (рядки `FAIL` і `WARN` та рядки `error:`). Не приховуй попередження. Не виправляй збій редагуванням рушія: скажи користувачеві причину. За бажанням користувача, і лише з його згоди, увімкни панель (`node scripts/ai/ai-agent.mjs config set web.enabled true`) і запусти `node scripts/ai/ai-agent.mjs web start`.
+Повідом проблеми з точним виводом (рядки `FAIL` і `WARN` та рядки `error:`). Не приховуй попередження. Не виправляй збій редагуванням рушія: скажи користувачеві причину. За бажанням користувача, і лише з його згоди, увімкни панель (`<ai-agent> config set web.enabled true`) і запусти `<ai-agent> web start`.
 
 ## Крок 14: Підсумок і задача користувача
 
 Підсумуй: версія й коміт, режим Git, шлях субмодуля, профіль, перелік змінених файлів (`git status --short`) і що лишилося зробити користувачеві. Надрукуй команди для початку роботи:
 
 ```text
-node scripts/ai/ai-agent.mjs run
-node scripts/ai/ai-agent.mjs web start
-node scripts/ai/ai-agent.mjs stats
-node scripts/ai/ai-agent.mjs task begin <id>
-node scripts/ai/ai-agent.mjs analytics
-node scripts/ai/ai-agent.mjs advisor list
+<ai-agent> run
+<ai-agent> web start
+<ai-agent> stats
+<ai-agent> task begin <id>
+<ai-agent> analytics
+<ai-agent> advisor list
 ```
 
 `web start` потребує `web.enabled`; `advisor` потребує `advisor.enabled` і `analytics.enabled`; `task` і `analytics` потребують увімкнених статистики й аналітики. Назви межі: один екземпляр менеджера обслуговує один проєкт, центральної панелі для кількох проєктів немає, нічого не оптимізується автоматично, а кожна рекомендація це пропозиція, яку підтверджує користувач. Не створюй коміт. Потім поверніся до задачі розробки, яку користувач дав тобі раніше.

@@ -6,23 +6,24 @@ Every English document has a Ukrainian twin with the same headings in `docs/uk/`
 
 ## Documents
 
-| English                                          | Ukrainian                                              | Content                                                                                     |
-| ------------------------------------------------ | ------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
-| [installation.md](installation.md)               | [uk/installation.md](uk/installation.md)               | Requirements, new computer, `install`/`uninstall`, connecting a project, bootstrap, prompts |
-| [configuration.md](configuration.md)             | [uk/configuration.md](uk/configuration.md)             | Settings layers, every `AI_*` variable, language, locks, registries                         |
-| [updating.md](updating.md)                       | [uk/updating.md](uk/updating.md)                       | Update, migration from v0.1.0, rollback                                                     |
-| [git-integration.md](git-integration.md)         | [uk/git-integration.md](uk/git-integration.md)         | `vendored` and `pinned` modes, file classes, bootstrap, `git untrack`                       |
-| [commands.md](commands.md)                       | [uk/commands.md](uk/commands.md)                       | Every `ai-agent` command, exit codes, environment variables                                 |
-| [models-and-profiles.md](models-and-profiles.md) | [uk/models-and-profiles.md](uk/models-and-profiles.md) | Aliases, the role x profile matrix, a custom profile, the data rule                         |
-| [statistics.md](statistics.md)                   | [uk/statistics.md](uk/statistics.md)                   | What is recorded, deduplication, filters, export, retention                                 |
-| [analytics.md](analytics.md)                     | [uk/analytics.md](uk/analytics.md)                     | Task outcomes, success rate, minimum sample, recommendations, the simulator                 |
-| [advisor.md](advisor.md)                         | [uk/advisor.md](uk/advisor.md)                         | The optional AI Advisor: model, privacy payload, proposals, apply and rollback              |
-| [web-panel.md](web-panel.md)                     | [uk/web-panel.md](uk/web-panel.md)                     | Web panel: enable, commands, port, security rules, pages                                    |
-| [architecture.md](architecture.md)               | [uk/architecture.md](uk/architecture.md)               | Components, data flow, configuration layers                                                 |
-| [troubleshooting.md](troubleshooting.md)         | [uk/troubleshooting.md](uk/troubleshooting.md)         | Typical problems and fixes                                                                  |
-| [security.md](security.md)                       | [uk/security.md](uk/security.md)                       | Secrets, logs, permissions, data handling, the web panel, known limitations                 |
-| [examples.md](examples.md)                       | [uk/examples.md](uk/examples.md)                       | Typical sessions with command lines                                                         |
-| [license.md](license.md)                         | [uk/license.md](uk/license.md)                         | State of the licence, third-party licences, recommendation                                  |
+| English                                                | Ukrainian                                                    | Content                                                                                          |
+| ------------------------------------------------------ | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------ |
+| [installation.md](installation.md)                     | [uk/installation.md](uk/installation.md)                     | Requirements, new computer, `install`/`uninstall`, connecting a project, bootstrap, prompts      |
+| [configuration.md](configuration.md)                   | [uk/configuration.md](uk/configuration.md)                   | Settings layers, every `AI_*` variable, language, locks, registries                              |
+| [updating.md](updating.md)                             | [uk/updating.md](uk/updating.md)                             | Update, migration from v0.1.0, rollback                                                          |
+| [git-integration.md](git-integration.md)               | [uk/git-integration.md](uk/git-integration.md)               | `submodule`, `pinned` and `vendored` modes, file classes, bootstrap, `git untrack`               |
+| [commands.md](commands.md)                             | [uk/commands.md](uk/commands.md)                             | Every `ai-agent` command, exit codes, environment variables                                      |
+| [models-and-profiles.md](models-and-profiles.md)       | [uk/models-and-profiles.md](uk/models-and-profiles.md)       | Aliases, the role x profile matrix, a custom profile, the data rule                              |
+| [statistics.md](statistics.md)                         | [uk/statistics.md](uk/statistics.md)                         | What is recorded, deduplication, filters, export, retention                                      |
+| [analytics.md](analytics.md)                           | [uk/analytics.md](uk/analytics.md)                           | Task outcomes, success rate, minimum sample, recommendations, the simulator                      |
+| [advisor.md](advisor.md)                               | [uk/advisor.md](uk/advisor.md)                               | The optional AI Advisor: model, privacy payload, proposals, apply and rollback                   |
+| [web-panel.md](web-panel.md)                           | [uk/web-panel.md](uk/web-panel.md)                           | Web panel: enable, commands, port, security rules, pages                                         |
+| [architecture.md](architecture.md)                     | [uk/architecture.md](uk/architecture.md)                     | Components, data flow, configuration layers                                                      |
+| [troubleshooting.md](troubleshooting.md)               | [uk/troubleshooting.md](uk/troubleshooting.md)               | Typical problems and fixes                                                                       |
+| [security.md](security.md)                             | [uk/security.md](uk/security.md)                             | Secrets, logs, permissions, data handling, the web panel, known limitations                      |
+| [examples.md](examples.md)                             | [uk/examples.md](uk/examples.md)                             | Typical sessions with command lines                                                              |
+| [opencode-compatibility.md](opencode-compatibility.md) | [uk/opencode-compatibility.md](uk/opencode-compatibility.md) | Measured support of OpenCode 1.x and 2.x, what works without an adapter, how OpenCode is started |
+| [license.md](license.md)                               | [uk/license.md](uk/license.md)                               | Licence (MIT) and third-party licences                                                           |
 
 ## Documents that exist in Ukrainian only
 
