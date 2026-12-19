@@ -22,6 +22,6 @@
 
 ## 4. Release
 
-- [ ] 4.1 Tests, lint, format, OpenSpec, clean-clone audit.
-- [ ] 4.2 Tag v0.2.4, push without force, GitHub Release v0.2.4 (Latest).
-- [ ] 4.3 First host updated through the submodule, local commit, no push.
+- [x] 4.1 Tests, lint, format, OpenSpec, clean-clone audit.
+- [x] 4.2 Tag v0.2.4, push without force, GitHub Release v0.2.4 (Latest).
+- [x] 4.3 First host updated through the submodule, local commit, no push.
