@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { isLoopbackHost, resolveSettings, runtimeSettings } from "../context.mjs";
 import { withLock } from "../fsutil.mjs";
 import { createApi } from "./api.mjs";
+import { createHub } from "./events.mjs";
 import { hostForUrl, listenWithFallback } from "./ports.mjs";
 import {
   engineVersion,
@@ -125,6 +126,7 @@ export function createPanel(ctx, options = {}) {
     autoPort = true,
     publicDir = PUBLIC_DIR,
     deps,
+    events = {},
     version = engineVersion(),
   } = options;
   const instance = randomBytes(8).toString("hex");
@@ -133,7 +135,14 @@ export function createPanel(ctx, options = {}) {
   const state = { origin: null, authority: null };
   let closing = null;
 
-  const api = createApi(ctx, { instance, version, deps, shutdown: () => close() });
+  const hub = createHub(ctx, { instance, version, ...events });
+  const api = createApi(ctx, {
+    instance,
+    version,
+    deps,
+    changes: () => hub.refresh(),
+    shutdown: () => close(),
+  });
 
   const server = createServer(
     {
@@ -255,6 +264,43 @@ export function createPanel(ctx, options = {}) {
     if (result.after) res.once("finish", () => setImmediate(result.after));
   }
 
+  function serveEvents(req, res, url) {
+    if (req.method !== "GET") {
+      res.setHeader("Allow", "GET");
+      throw httpError(405, "method not allowed");
+    }
+    if (url.searchParams.has("token") || !tokenMatches(req.headers["x-aam-token"], token)) {
+      throw httpError(403, "missing or wrong token");
+    }
+    if (!hub.hasRoom()) {
+      res.setHeader("Retry-After", "5");
+      sendJson(res, 429, {
+        ok: false,
+        error: "too many open live streams",
+        code: "too-many-streams",
+      });
+      return;
+    }
+    const rawEvent = String(req.headers["last-event-id"] ?? "");
+    const lastEvent = /^\d+$/.test(rawEvent) ? Number(rawEvent) : Number.NaN;
+    const known = req.headers["x-aam-instance"];
+    req.socket.setTimeout(0);
+    req.socket.setNoDelay(true);
+    req.socket.setKeepAlive(true, 15_000);
+    res.writeHead(200, {
+      ...BASE_HEADERS,
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-store",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    });
+    res.flushHeaders();
+    hub.attach(res, {
+      lastEventId: Number.isSafeInteger(lastEvent) && lastEvent >= 0 ? lastEvent : undefined,
+      knownInstance: typeof known === "string" && known !== "" ? known : undefined,
+    });
+  }
+
   async function handle(req, res) {
     if (String(req.headers.host).toLowerCase() !== state.authority.toLowerCase()) {
       throw httpError(403, "unexpected host");
@@ -278,6 +324,7 @@ export function createPanel(ctx, options = {}) {
       res.setHeader("Allow", "GET, HEAD, POST");
       throw httpError(405, "method not allowed");
     }
+    if (url.pathname === "/api/events") return serveEvents(req, res, url);
     if (isApi) return serveApi(req, res, url);
     if (req.method === "POST") throw httpError(404, "not found");
     return serveStatic(res, url.pathname, req.method === "HEAD");
@@ -294,15 +341,17 @@ export function createPanel(ctx, options = {}) {
   }
 
   function close() {
-    closing ??= new Promise((resolveClose) => {
+    closing ??= (async () => {
       api.close();
-      server.close(() => resolveClose());
+      const stopped = new Promise((resolveClose) => server.close(() => resolveClose()));
+      await hub.close();
       server.closeAllConnections();
-    });
+      await stopped;
+    })();
     return closing;
   }
 
-  return { instance, token, server, start, close };
+  return { instance, token, server, hub, start, close };
 }
 
 async function claimRuntime(ctx, info, write) {
@@ -356,7 +405,13 @@ export async function runPanel(ctx, options = {}) {
       removeRuntime(ctx, panel.instance);
     });
     await claimRuntime(ctx, info, write);
-    return { info: { ...info, requestedPort: address.requested }, close: panel.close, closed };
+    return {
+      info: { ...info, requestedPort: address.requested },
+      close: panel.close,
+      closed,
+      hub: panel.hub,
+      server: panel.server,
+    };
   } catch (error) {
     await panel.close();
     throw error;

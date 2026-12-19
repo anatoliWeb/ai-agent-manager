@@ -1,5 +1,5 @@
 import { get } from "../api.js";
-import { chartsReady, dataset, destroyCharts, drawChart } from "../charts.js";
+import { chartOptions, chartsReady, createChartSet, dataset, palette } from "../charts.js";
 import {
   add,
   dataTable,
@@ -12,7 +12,10 @@ import {
   section,
   unavailableBlock,
 } from "../dom.js";
+import { createThrottle } from "../events.js";
 import { currentLanguage, t } from "../i18n.js";
+import { CHART_INTERVAL_MS } from "../live-map.js";
+import { morphChildren, remember } from "../morph.js";
 import { renderOff } from "./off.js";
 
 const PERIODS = ["7d", "30d", "90d", "all"];
@@ -154,10 +157,6 @@ function emptyChart(title, reason) {
   return h("figure", { class: "chart" }, h("figcaption", {}, title), unavailableBlock({ reason }));
 }
 
-function canvas(label) {
-  return h("canvas", { role: "img", "aria-label": label });
-}
-
 export async function render(root, ctx) {
   const feature = ctx.features.analytics;
   if (!feature.enabled) {
@@ -174,7 +173,12 @@ export async function render(root, ctx) {
     options: null,
     compare: ["", ""],
   };
-  const charts = [];
+  const chartSet = createChartSet();
+  const canvases = new Map();
+  let specs = [];
+  let last = null;
+  let closed = false;
+  const chartTimer = createThrottle(() => applyCharts(), CHART_INTERVAL_MS);
   const result = h("div", {});
   const selects = {};
   const select = (name, onchange) => {
@@ -224,19 +228,24 @@ export async function render(root, ctx) {
     ),
   );
   const typeNote = h("p", { class: "muted", hidden: true }, t("analytics.typeUnavailable"));
+  const filterSignatures = new Map();
 
   function fillFilters() {
     for (const name of ["agent", "model", "provider", "type"]) {
       const values = state.options?.[name] ?? [];
       const current = state[name];
       const known = current && !values.includes(current) ? [current] : [];
-      fill(
-        selects[name],
-        h("option", { value: "" }, t("analytics.any")),
-        ...[...values, ...known].map((value) =>
-          h("option", { value, selected: value === current }, value),
-        ),
-      );
+      const signature = JSON.stringify([values, current]);
+      if (filterSignatures.get(name) !== signature) {
+        filterSignatures.set(name, signature);
+        fill(
+          selects[name],
+          h("option", { value: "" }, t("analytics.any")),
+          ...[...values, ...known].map((value) =>
+            h("option", { value, selected: value === current }, value),
+          ),
+        );
+      }
     }
     const hasTypes = (state.options?.type ?? []).length > 0;
     filterControls[3].hidden = !hasTypes;
@@ -255,41 +264,79 @@ export async function render(root, ctx) {
     };
   }
 
+  async function fetchAll() {
+    const needOptions = state.options === null;
+    const base = query("day", false);
+    const [byModel, byAgent, byProvider, daily] = await Promise.all([
+      ...GROUPS.map((by, index) => get("/analytics", query(by, needOptions && index === 0))),
+      state.type
+        ? Promise.resolve(null)
+        : get("/stats", {
+            since: base.since,
+            by: "day",
+            agent: state.agent,
+            model: state.model,
+            provider: state.provider,
+          }).catch(() => null),
+    ]);
+    if (needOptions) state.options = byModel.options ?? {};
+    return { sets: { model: byModel, agent: byAgent, provider: byProvider }, daily };
+  }
+
   async function load() {
     try {
-      const needOptions = state.options === null;
-      const base = query("day", false);
-      const [byModel, byAgent, byProvider, daily] = await Promise.all([
-        ...GROUPS.map((by, index) => get("/analytics", query(by, needOptions && index === 0))),
-        state.type
-          ? Promise.resolve(null)
-          : get("/stats", {
-              since: base.since,
-              by: "day",
-              agent: state.agent,
-              model: state.model,
-              provider: state.provider,
-            }).catch(() => null),
-      ]);
-      if (needOptions) state.options = byModel.options ?? {};
+      const { sets, daily } = await fetchAll();
       fillFilters();
-      draw({ model: byModel, agent: byAgent, provider: byProvider }, daily);
+      draw(sets, daily);
     } catch (error) {
-      destroyCharts(charts);
+      chartTimer.cancel();
+      chartSet.destroy();
+      specs = [];
       fill(result, h("p", { class: "error", role: "alert" }, error.data?.error ?? error.message));
     }
   }
 
-  function draw(sets, daily) {
-    destroyCharts(charts);
+  async function refresh(guard) {
+    const { sets, daily } = await fetchAll();
+    if (guard.closed) return;
+    fillFilters();
+    draw(sets, daily, { inPlace: true });
+  }
+
+  function applyCharts() {
+    if (closed) return;
+    chartSet.apply(
+      specs.map((spec) => {
+        const colors = palette();
+        return {
+          key: spec.key,
+          canvas: spec.canvas,
+          type: spec.type,
+          labels: spec.labels,
+          datasets: spec.datasets(colors),
+          options: chartOptions(colors, spec.options),
+        };
+      }),
+    );
+  }
+
+  function canvasFor(key, label) {
+    if (!canvases.has(key)) canvases.set(key, h("canvas", { role: "img", "data-live-keep": "" }));
+    const element = canvases.get(key);
+    element.setAttribute("aria-label", label);
+    return element;
+  }
+
+  function draw(sets, daily, { inPlace = false } = {}) {
+    last = { sets, daily };
+    specs = [];
     const main = sets[state.group];
     const totals = main.totals ?? {};
-    const pending = [];
-    const figure = (title, builder, note, values) => {
+    const figure = (key, title, chart, note, values) => {
       if (!chartsReady()) return emptyChart(title, t("analytics.noCharts"));
       if (values && !hasValues(values)) return emptyChart(title, t("analytics.noChartData"));
-      const element = canvas(title);
-      pending.push(() => builder(element));
+      const element = canvasFor(key, title);
+      specs.push({ key, canvas: element, ...chart });
       return chartBlock(title, element, note);
     };
     const keys = main.rows.map((row) => row.key);
@@ -299,22 +346,23 @@ export async function render(root, ctx) {
       (row) => row.status !== "insufficient_data" && typeof row.successRate === "number",
     );
     const lacking = sets.model.rows.filter((row) => row.status === "insufficient_data");
-    const bars = (rows, pick, label, index) => (element) =>
-      drawChart(
-        charts,
-        element,
-        "bar",
-        rows.map((row) => row.key),
-        (colors) => [dataset(label, rows.map(pick), colors, index)],
-      );
+    const bars = (rows, pick, label, index) => ({
+      type: "bar",
+      labels: rows.map((row) => row.key),
+      datasets: (colors) => [dataset(label, rows.map(pick), colors, index)],
+      options: {},
+    });
     const compareRows = sets.model.rows;
     const [first, second] = state.compare.map((key) => compareRows.find((row) => row.key === key));
-    const metric = (pick, labelKey) => (element) =>
-      drawChart(charts, element, "bar", [t(labelKey)], (colors) =>
+    const metric = (pick, labelKey) => ({
+      type: "bar",
+      labels: [t(labelKey)],
+      datasets: (colors) =>
         [first, second].map((row, index) =>
           dataset(row?.key ?? "", [row ? pick(row) : null], colors, index === 0 ? 0 : 1),
         ),
-      );
+      options: {},
+    });
 
     const compareSelect = (index) =>
       h(
@@ -331,7 +379,7 @@ export async function render(root, ctx) {
             id: `compare-${index}`,
             onchange: (event) => {
               state.compare[index] = event.target.value;
-              draw(sets, daily);
+              draw(last.sets, last.daily);
             },
           },
           h("option", { value: "" }, t("analytics.compare.pick")),
@@ -353,6 +401,7 @@ export async function render(root, ctx) {
                   "div",
                   { class: "charts" },
                   figure(
+                    "compareTokens",
                     t("analytics.chart.compareTokens"),
                     metric(
                       (row) => row.tokensPerAccepted ?? null,
@@ -362,6 +411,7 @@ export async function render(root, ctx) {
                     [first.tokensPerAccepted, second.tokensPerAccepted],
                   ),
                   figure(
+                    "compareTime",
                     t("analytics.chart.compareTime"),
                     metric(
                       (row) => seconds(row.time?.perAcceptedMs),
@@ -374,8 +424,7 @@ export async function render(root, ctx) {
               : h("p", { class: "muted" }, t("analytics.compare.choose")),
           );
 
-    fill(
-      result,
+    const nodes = [
       main.statsEnabled === false ? h("p", { class: "note" }, t("analytics.statsOff")) : null,
       facts([
         [t("analytics.col.tasks"), num(totals.tasks ?? main.meta?.tasks ?? null)],
@@ -396,33 +445,31 @@ export async function render(root, ctx) {
               "div",
               { class: "charts" },
               figure(
+                "tokensByDay",
                 t("analytics.chart.tokensByDay"),
-                (element) =>
-                  drawChart(
-                    charts,
-                    element,
-                    "bar",
-                    days.map((point) => point.day),
-                    (colors) =>
-                      stacked
-                        ? ["input", "output", "reasoning", "cache"].map((key, index) =>
-                            dataset(
-                              t(key === "cache" ? "analytics.cache" : `stats.col.${key}`),
-                              days.map((point) => point[key]),
-                              colors,
-                              index,
-                            ),
-                          )
-                        : [
-                            dataset(
-                              t("analytics.col.totalTokens"),
-                              days.map((point) => point.total),
-                              colors,
-                              0,
-                            ),
-                          ],
-                    { stacked: true },
-                  ),
+                {
+                  type: "bar",
+                  labels: days.map((point) => point.day),
+                  datasets: (colors) =>
+                    stacked
+                      ? ["input", "output", "reasoning", "cache"].map((key, index) =>
+                          dataset(
+                            t(key === "cache" ? "analytics.cache" : `stats.col.${key}`),
+                            days.map((point) => point[key]),
+                            colors,
+                            index,
+                          ),
+                        )
+                      : [
+                          dataset(
+                            t("analytics.col.totalTokens"),
+                            days.map((point) => point.total),
+                            colors,
+                            0,
+                          ),
+                        ],
+                  options: { stacked: true },
+                },
                 null,
                 days.flatMap((point) => [
                   point.input,
@@ -434,6 +481,7 @@ export async function render(root, ctx) {
               ),
               ...["model", "agent", "provider"].map((by) =>
                 figure(
+                  `usageBy-${by}`,
                   t("analytics.chart.usageBy", { group: t(`analytics.group.${by}`) }),
                   bars(
                     sets[by].rows,
@@ -446,6 +494,7 @@ export async function render(root, ctx) {
                 ),
               ),
               figure(
+                "successByModel",
                 t("analytics.chart.successByModel"),
                 bars(enough, (row) => row.successRate, t("analytics.col.successRate"), 0),
                 lacking.length
@@ -458,9 +507,12 @@ export async function render(root, ctx) {
                 enough.map((row) => row.successRate),
               ),
               figure(
+                "meanMedian",
                 t("analytics.chart.meanMedian"),
-                (element) =>
-                  drawChart(charts, element, "bar", keys, (colors) => [
+                {
+                  type: "bar",
+                  labels: keys,
+                  datasets: (colors) => [
                     dataset(
                       t("analytics.col.meanTime"),
                       main.rows.map((row) => seconds(row.time?.meanMs)),
@@ -473,17 +525,21 @@ export async function render(root, ctx) {
                       colors,
                       1,
                     ),
-                  ]),
+                  ],
+                  options: {},
+                },
                 null,
                 main.rows.flatMap((row) => [row.time?.meanMs, row.time?.medianMs]),
               ),
               figure(
+                "retries",
                 t("analytics.chart.retries"),
                 bars(main.rows, (row) => row.retries ?? null, t("analytics.col.retries"), 0),
                 null,
                 main.rows.map((row) => row.retries),
               ),
               figure(
+                "tokensPerAccepted",
                 t("analytics.chart.tokensPerAccepted"),
                 bars(
                   main.rows,
@@ -495,6 +551,7 @@ export async function render(root, ctx) {
                 main.rows.map((row) => row.tokensPerAccepted),
               ),
               figure(
+                "timePerAccepted",
                 t("analytics.chart.timePerAccepted"),
                 bars(
                   main.rows,
@@ -508,8 +565,21 @@ export async function render(root, ctx) {
             ),
       ),
       section(t("analytics.chart.compare"), compareBlock),
-    );
-    for (const run of pending) run();
+    ];
+    if (inPlace) {
+      morphChildren(result, nodes.filter(Boolean));
+      if (chartSet.size === 0 && specs.length > 0) {
+        chartTimer.cancel();
+        applyCharts();
+        chartTimer.mark();
+      } else chartTimer.call();
+      return;
+    }
+    chartTimer.cancel();
+    fill(result, ...nodes);
+    remember(result);
+    applyCharts();
+    chartTimer.mark();
   }
 
   add(
@@ -526,5 +596,11 @@ export async function render(root, ctx) {
     result,
   );
   await load();
-  return () => destroyCharts(charts);
+  const unwatch = ctx.live?.watch("analytics", (_topics, guard) => refresh(guard));
+  return () => {
+    closed = true;
+    unwatch?.();
+    chartTimer.cancel();
+    chartSet.destroy();
+  };
 }

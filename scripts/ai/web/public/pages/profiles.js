@@ -1,6 +1,7 @@
 import { get, post } from "../api.js";
 import { add, dataTable, duration, h, label, mono, section, yesNo } from "../dom.js";
 import { t } from "../i18n.js";
+import { morphChildren, remember } from "../morph.js";
 
 function action(ctx, label, run, disabled = false) {
   return h(
@@ -90,10 +91,8 @@ function providersTable(data, ctx) {
   });
 }
 
-export async function render(root, ctx) {
-  const data = await get("/profiles");
-  add(
-    root,
+export function view(data, ctx) {
+  return [
     data.lockedBy.profile
       ? h("p", {}, t("profiles.envWins", { name: data.lockedBy.profile }))
       : null,
@@ -108,5 +107,17 @@ export async function render(root, ctx) {
         : null,
       providersTable(data, ctx),
     ),
-  );
+  ];
+}
+
+export async function render(root, ctx) {
+  const data = await get("/profiles");
+  add(root, ...view(data, ctx));
+  remember(root);
+  const unwatch = ctx.live?.watch("profiles", async (_topics, guard) => {
+    const next = await get("/profiles");
+    if (guard.closed) return;
+    morphChildren(root, view(next, ctx));
+  });
+  return () => unwatch?.();
 }

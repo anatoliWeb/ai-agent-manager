@@ -489,5 +489,21 @@
   "advisor.session.deleted": "The OpenCode session of this run was deleted.",
   "advisor.session.notDeleted": "The OpenCode session {id} of this run could not be deleted{reason}. You can remove it by hand with:",
   "advisor.session.noId": "The OpenCode session of this run could not be deleted{reason}. Its id is not known; look for it with opencode session list.",
-  "advisor.environment.projectProviders": "Providers from the project's OpenCode files were allowed for this run."
+  "advisor.environment.projectProviders": "Providers from the project's OpenCode files were allowed for this run.",
+
+  "live.label": "Live updates",
+  "live.state.connecting": "Connecting",
+  "live.state.live": "Live",
+  "live.state.reconnecting": "Reconnecting",
+  "live.state.polling": "Polling",
+  "live.state.offline": "Offline",
+  "live.help.connecting": "Opening the live stream.",
+  "live.help.live": "Changes appear as they happen.",
+  "live.help.reconnecting": "The live stream was lost. Trying again.",
+  "live.help.polling": "The live stream is unavailable. Checking for changes every 10 seconds.",
+  "live.help.offline": "No connection to the panel server. The page refreshes when it is back.",
+  "live.updated": "Updated {time}",
+  "settings.changedElsewhere": "Changed elsewhere to {value}. Your edit is kept.",
+  "settings.reload": "Use the new value",
+  "dashboard.leases": "File leases"
 }

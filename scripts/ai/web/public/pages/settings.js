@@ -1,6 +1,7 @@
 import { get, post } from "../api.js";
 import { add, dataTable, fill, h, mono, section } from "../dom.js";
 import { t } from "../i18n.js";
+import { fieldValue, isDirty, rebase, remember } from "../morph.js";
 
 const GROUPS = [
   ["general", ["language"]],
@@ -90,11 +91,71 @@ export function sourceText(row) {
   return parts.join(". ");
 }
 
-function settingRow(row, rule, ctx) {
+export function wantedValue(row, rule) {
+  return rule?.kind === "bool" ? String(Boolean(row.value)) : String(row.value ?? "");
+}
+
+function writeControl(input, rule, row) {
+  if (rule?.kind === "bool") input.checked = Boolean(row.value);
+  else input.value = String(row.value ?? "");
+}
+
+export function makeHint() {
+  const node = h("div", { class: "muted hint", hidden: true, role: "status" });
+  return {
+    node,
+    get shown() {
+      return !node.hidden;
+    },
+    show(message, onReload) {
+      fill(
+        node,
+        message,
+        " ",
+        h("button", { type: "button", class: "link", onclick: onReload }, t("settings.reload")),
+      );
+      node.hidden = false;
+    },
+    hide() {
+      fill(node);
+      node.hidden = true;
+    },
+  };
+}
+
+export function syncField({ input, hint, rule, row, next, display }) {
+  const wanted = wantedValue(next, rule);
+  const changed = wantedValue(row, rule) !== wanted;
+  if (!isDirty(input) || fieldValue(input) === wanted) {
+    writeControl(input, rule, next);
+    rebase(input);
+    hint.hide();
+    return;
+  }
+  if (changed) {
+    hint.show(t("settings.changedElsewhere", { value: display(next) }), () => {
+      writeControl(input, rule, next);
+      rebase(input);
+      hint.hide();
+    });
+  }
+}
+
+const shown = (row) =>
+  typeof row.value === "boolean" ? t(row.value ? "on" : "off") : String(row.value);
+
+function settingRow(row, rule, ctx, registry) {
   const input = control(row, rule);
+  const entry = { key: row.key, row, rule, input, hint: makeHint() };
+  const source = h("span", {}, sourceText(row));
+  const actions = h("div", {});
+  entry.source = source;
   const save = async () => {
     try {
-      const result = await post("/settings/set", { key: row.key, value: readValue(input, rule) });
+      const result = await post("/settings/set", {
+        key: entry.key,
+        value: readValue(input, rule),
+      });
       ctx.notify(result.restartNeeded ? t("settings.savedRestart") : t("settings.saved"));
       ctx.rerender();
     } catch (error) {
@@ -103,7 +164,7 @@ function settingRow(row, rule, ctx) {
   };
   const reset = async () => {
     try {
-      await post("/settings/reset", { key: row.key });
+      await post("/settings/reset", { key: entry.key });
       ctx.notify(t("settings.resetDone"));
       ctx.rerender();
     } catch (error) {
@@ -115,29 +176,32 @@ function settingRow(row, rule, ctx) {
       if (event.key === "Enter") save();
     });
   }
-  const buttons = [];
-  if (row.editable && !row.lock) {
-    buttons.push(h("button", { type: "button", onclick: save }, t("save")));
-  }
-  if (row.editable && row.overridden) {
-    buttons.push(h("button", { type: "button", onclick: reset }, t("settings.reset")));
-  }
+  entry.renderActions = () => {
+    const current = entry.row;
+    if (!current.editable) return fill(actions, t("settings.fixed"));
+    const buttons = [];
+    if (!current.lock) buttons.push(h("button", { type: "button", onclick: save }, t("save")));
+    if (current.overridden) {
+      buttons.push(h("button", { type: "button", onclick: reset }, t("settings.reset")));
+    }
+    return fill(actions, h("div", { class: "inline" }, buttons));
+  };
+  entry.renderActions();
+  registry.entries.set(row.key, entry);
   return [
     h("span", {}, h("label", { for: input.id }, t(`setting.${row.key}`)), h("br"), mono(row.key)),
-    input,
-    sourceText(row),
-    row.editable ? h("div", { class: "inline" }, buttons) : t("settings.fixed"),
+    h("div", {}, input, entry.hint.node),
+    source,
+    actions,
   ];
 }
 
-function profileSection(profiles, ctx) {
-  const select = h(
-    "select",
-    { id: "setting-profile" },
-    profiles.profiles.map((profile) =>
-      h("option", { value: profile.name, selected: profile.configured }, profile.name),
-    ),
-  );
+function profileSection(profiles, ctx, registry) {
+  const select = h("select", { id: "setting-profile" });
+  const hint = makeHint();
+  const source = h("span", {});
+  const entry = { select, hint, source, names: "", configured: "" };
+  registry.profile = entry;
   const apply = async () => {
     try {
       await post("/profiles/use", { name: select.value });
@@ -147,9 +211,41 @@ function profileSection(profiles, ctx) {
       ctx.notify(error.message, true);
     }
   };
-  const source = profiles.lockedBy.profile
-    ? t("profiles.envWins", { name: profiles.lockedBy.profile })
-    : t("settings.source.local");
+  entry.update = (data) => {
+    const names = data.profiles.map((profile) => profile.name);
+    const configured = data.profiles.find((profile) => profile.configured)?.name ?? "";
+    const signature = JSON.stringify(names);
+    const dirty = isDirty(select);
+    if (signature !== entry.names && !dirty) {
+      fill(
+        select,
+        names.map((name) => h("option", { value: name, selected: name === configured }, name)),
+      );
+      rebase(select);
+    }
+    entry.names = signature;
+    fill(
+      source,
+      data.lockedBy.profile
+        ? t("profiles.envWins", { name: data.lockedBy.profile })
+        : t("settings.source.local"),
+    );
+    const before = entry.configured;
+    entry.configured = configured;
+    const dirtyNow = isDirty(select) && select.value !== configured;
+    if (!dirtyNow) {
+      select.value = configured;
+      rebase(select);
+      hint.hide();
+    } else if (before !== configured) {
+      hint.show(t("settings.changedElsewhere", { value: configured }), () => {
+        select.value = configured;
+        rebase(select);
+        hint.hide();
+      });
+    }
+  };
+  entry.update(profiles);
   return section(
     t("settings.group.profile"),
     dataTable({
@@ -158,7 +254,7 @@ function profileSection(profiles, ctx) {
       rows: [
         [
           h("label", { for: "setting-profile" }, t("setting.profile")),
-          select,
+          h("div", {}, select, hint.node),
           source,
           h("button", { type: "button", onclick: apply }, t("apply")),
         ],
@@ -167,9 +263,64 @@ function profileSection(profiles, ctx) {
   );
 }
 
+export function updateSettings(registry, settings, profiles) {
+  const rows = new Map(settings.rows.map((row) => [row.key, row]));
+  for (const entry of registry.entries.values()) {
+    const next = rows.get(entry.key);
+    if (!next) continue;
+    const before = entry.row;
+    entry.row = next;
+    fill(entry.source, sourceText(next));
+    entry.renderActions();
+    if (!entry.rule) {
+      entry.input.value = String(next.value ?? "");
+      rebase(entry.input);
+      continue;
+    }
+    const locked = Boolean(next.lock) || !next.editable;
+    entry.input.disabled = entry.key === "advisor.model" && !registry.models ? true : locked;
+    if (entry.key === "advisor.model") {
+      if (!registry.modelsReady) continue;
+      syncModel(entry, before, next, registry.models);
+      continue;
+    }
+    syncField({
+      input: entry.input,
+      hint: entry.hint,
+      rule: entry.rule,
+      row: before,
+      next,
+      display: shown,
+    });
+  }
+  registry.profile?.update(profiles);
+}
+
+function syncModel(entry, before, next, models) {
+  const wanted = String(next.value ?? "");
+  const changed = String(before.value ?? "") !== wanted;
+  if (!isDirty(entry.input) || entry.input.value === wanted) {
+    fillModelSelect(entry.input, next, models);
+    rebase(entry.input);
+    entry.hint.hide();
+    return;
+  }
+  if (changed) {
+    entry.hint.show(
+      t("settings.changedElsewhere", { value: wanted || t("settings.value.none") }),
+      () => {
+        fillModelSelect(entry.input, next, models);
+        rebase(entry.input);
+        entry.hint.hide();
+      },
+    );
+  }
+}
+
 export async function render(root, ctx) {
   const [settings, profiles] = await Promise.all([get("/settings"), get("/profiles")]);
   const rows = new Map(settings.rows.map((row) => [row.key, row]));
+  const registry = { entries: new Map(), profile: null, models: null, modelsReady: false };
   const modelsPending = ctx.features.advisor.enabled
     ? get("/advisor/models").catch(() => null)
     : Promise.resolve(null);
@@ -194,7 +345,7 @@ export async function render(root, ctx) {
   add(
     root,
     h("p", { class: "muted" }, t("settings.intro")),
-    profileSection(profiles, ctx),
+    profileSection(profiles, ctx, registry),
     ...GROUPS.map(([group, keys]) =>
       section(
         t(`settings.group.${group}`),
@@ -203,18 +354,33 @@ export async function render(root, ctx) {
           head: [t("col.setting"), t("col.value"), t("col.source"), t("col.action")],
           rows: keys
             .filter((key) => rows.has(key))
-            .map((key) => settingRow(rows.get(key), settings.schema[key], ctx)),
+            .map((key) => settingRow(rows.get(key), settings.schema[key], ctx, registry)),
         }),
       ),
     ),
     h("p", {}, reset),
   );
-  const modelRow = rows.get("advisor.model");
-  const modelInput = document.getElementById("setting-advisor.model");
-  if (modelRow && modelInput) {
+  remember(root);
+  let closed = false;
+  const modelEntry = registry.entries.get("advisor.model");
+  if (modelEntry) {
     modelsPending.then((models) => {
-      fillModelSelect(modelInput, modelRow, models);
-      modelInput.disabled = Boolean(modelRow.lock) || !modelRow.editable || !models;
+      if (closed) return;
+      registry.models = models;
+      registry.modelsReady = true;
+      fillModelSelect(modelEntry.input, modelEntry.row, models);
+      rebase(modelEntry.input);
+      modelEntry.input.disabled =
+        Boolean(modelEntry.row.lock) || !modelEntry.row.editable || !models;
     });
   }
+  const unwatch = ctx.live?.watch("settings", async (_topics, guard) => {
+    const [next, nextProfiles] = await Promise.all([get("/settings"), get("/profiles")]);
+    if (guard.closed) return;
+    updateSettings(registry, next, nextProfiles);
+  });
+  return () => {
+    closed = true;
+    unwatch?.();
+  };
 }

@@ -489,5 +489,21 @@
   "advisor.session.deleted": "Сесію OpenCode цього запуску видалено.",
   "advisor.session.notDeleted": "Сесію OpenCode {id} цього запуску не вдалося видалити{reason}. Видалити її вручну можна командою:",
   "advisor.session.noId": "Сесію OpenCode цього запуску не вдалося видалити{reason}. Її id невідомий; знайдіть її командою opencode session list.",
-  "advisor.environment.projectProviders": "Для цього запуску дозволено провайдерів із файлів OpenCode проєкту."
+  "advisor.environment.projectProviders": "Для цього запуску дозволено провайдерів із файлів OpenCode проєкту.",
+
+  "live.label": "Оновлення наживо",
+  "live.state.connecting": "Підключення",
+  "live.state.live": "Наживо",
+  "live.state.reconnecting": "Перепідключення",
+  "live.state.polling": "Опитування",
+  "live.state.offline": "Немає зв'язку",
+  "live.help.connecting": "Відкриваю потік оновлень.",
+  "live.help.live": "Зміни з'являються одразу.",
+  "live.help.reconnecting": "Потік оновлень втрачено. Пробую ще раз.",
+  "live.help.polling": "Потік оновлень недоступний. Перевіряю зміни кожні 10 секунд.",
+  "live.help.offline": "Немає зв'язку із сервером панелі. Сторінка оновиться, коли він повернеться.",
+  "live.updated": "Оновлено {time}",
+  "settings.changedElsewhere": "Змінено деінде на {value}. Ваше значення збережено.",
+  "settings.reload": "Взяти нове значення",
+  "dashboard.leases": "Блокування файлів"
 }

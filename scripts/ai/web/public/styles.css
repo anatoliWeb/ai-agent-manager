@@ -94,6 +94,35 @@ a {
   font-weight: 600;
 }
 
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem 1.25rem;
+}
+
+.live {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+  font-size: 0.875rem;
+}
+
+.live [id="live-state"] {
+  font-weight: 600;
+}
+
+.live[data-state="reconnecting"] [id="live-state"],
+.live[data-state="polling"] [id="live-state"] {
+  text-decoration: underline dotted;
+}
+
+.live[data-state="offline"] [id="live-state"] {
+  color: var(--danger);
+  text-decoration: underline;
+}
+
 .lang {
   display: flex;
   gap: 0.25rem;
@@ -444,4 +473,15 @@ input[type="number"] {
   gap: 0.5rem;
   align-items: center;
   margin: 0.5rem 0;
+}
+
+.hint {
+  font-size: 0.875rem;
+  margin-top: 0.25rem;
+}
+
+.hint button {
+  padding: 0.0625rem 0.5rem;
+  background: transparent;
+  color: var(--accent);
 }

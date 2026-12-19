@@ -33,6 +33,7 @@ export function createApi(ctx, options = {}) {
   const {
     instance,
     shutdown = () => {},
+    changes = () => ({ instance, seq: 0, topics: {}, at: ctx.now() }),
     deps: injected = {},
     startedAt = ctx.now(),
     version = engineVersion(),
@@ -387,6 +388,7 @@ export function createApi(ctx, options = {}) {
   const routes = {
     "GET /health": () => reply(200, { ok: true, instance, version }),
     "GET /features": features,
+    "GET /changes": () => reply(200, { ok: true, ...changes() }),
     "GET /overview": overview,
     "GET /opencode": async () => reply(200, { ok: true, ...(await openCodeData()) }),
     "GET /agents": agents,

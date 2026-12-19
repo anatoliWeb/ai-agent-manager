@@ -11,8 +11,11 @@ import {
   section,
   unavailableBlock,
 } from "../dom.js";
-import { chartOptions, palette } from "../charts.js";
+import { chartOptions, createChartSet, palette } from "../charts.js";
+import { createThrottle } from "../events.js";
 import { t } from "../i18n.js";
+import { CHART_INTERVAL_MS } from "../live-map.js";
+import { morphChildren, remember } from "../morph.js";
 
 const PERIODS = ["24h", "7d", "30d", "90d", "all"];
 const FILTERS = ["provider", "model", "agent", "project", "task", "session"];
@@ -33,34 +36,35 @@ function tokenDatasets(source, colors, keys) {
   }));
 }
 
-function drawCharts(data, canvases, charts) {
-  if (typeof Chart === "undefined" || !data.available.tokens) return;
+export function chartSpecs(data, canvases) {
+  if (!data.available.tokens || data.matched === 0) return [];
   const colors = palette();
   const rows = data.rows.slice(0, BAR_LIMIT);
   const keys = ["input", "output", "reasoning"].filter((key) =>
     data.rows.some((row) => row[key] !== null),
   );
+  const specs = [];
   if (rows.length > 0) {
-    charts.push(
-      new Chart(canvases.bars, {
-        type: "bar",
-        data: { labels: rows.map((row) => row.key), datasets: tokenDatasets(rows, colors, keys) },
-        options: chartOptions(colors, { stacked: true }),
-      }),
-    );
+    specs.push({
+      key: "bars",
+      canvas: canvases.bars,
+      type: "bar",
+      labels: rows.map((row) => row.key),
+      datasets: tokenDatasets(rows, colors, keys),
+      options: chartOptions(colors, { stacked: true }),
+    });
   }
   if (data.series.length > 0) {
-    charts.push(
-      new Chart(canvases.days, {
-        type: "line",
-        data: {
-          labels: data.series.map((point) => point.day),
-          datasets: tokenDatasets(data.series, colors, keys.slice(0, 2)),
-        },
-        options: chartOptions(colors, { stacked: false }),
-      }),
-    );
+    specs.push({
+      key: "days",
+      canvas: canvases.days,
+      type: "line",
+      labels: data.series.map((point) => point.day),
+      datasets: tokenDatasets(data.series, colors, keys.slice(0, 2)),
+      options: chartOptions(colors, { stacked: false }),
+    });
   }
+  return specs;
 }
 
 function chartBlock(title, canvas) {
@@ -117,8 +121,15 @@ function summary(data) {
 
 export async function render(root, ctx) {
   const state = { since: "30d", by: "model", filters: {} };
-  const charts = [];
-  const canvases = { bars: h("canvas", { role: "img" }), days: h("canvas", { role: "img" }) };
+  const chartSet = createChartSet();
+  const canvases = {
+    bars: h("canvas", { role: "img", "data-live-keep": "" }),
+    days: h("canvas", { role: "img", "data-live-keep": "" }),
+  };
+  const optionSignatures = new Map();
+  let latest = null;
+  let closed = false;
+  const chartTimer = createThrottle(() => applyCharts(latest), CHART_INTERVAL_MS);
   const result = h("div", {});
   const filterSelects = Object.fromEntries(
     FILTERS.map((field) => [
@@ -182,24 +193,33 @@ export async function render(root, ctx) {
     return { since, by: state.by, ...state.filters };
   }
 
-  function syncControls(data) {
+  function setOptions(name, select, options, current) {
+    const signature = JSON.stringify([options, current]);
+    if (optionSignatures.get(name) === signature) return;
+    optionSignatures.set(name, signature);
     fill(
+      select,
+      ...options.map(([value, text]) => h("option", { value, selected: value === current }, text)),
+    );
+  }
+
+  function syncControls(data) {
+    setOptions(
+      "group",
       groupSelect,
-      ...data.groups.map((group) =>
-        h("option", { value: group, selected: group === state.by }, t(`stats.group.${group}`)),
-      ),
+      data.groups.map((group) => [group, t(`stats.group.${group}`)]),
+      state.by,
     );
     for (const name of FILTERS) {
       const select = filterSelects[name];
       const values = data.options[name] ?? [];
       const current = state.filters[name] ?? "";
       const known = current && !values.includes(current) ? [current] : [];
-      fill(
+      setOptions(
+        name,
         select,
-        h("option", { value: "" }, t("stats.any")),
-        ...[...values, ...known].map((value) =>
-          h("option", { value, selected: value === current }, value),
-        ),
+        [["", t("stats.any")], ...[...values, ...known].map((value) => [value, value])],
+        current,
       );
       select.closest(".field").hidden = values.length === 0 && !current;
     }
@@ -207,16 +227,14 @@ export async function render(root, ctx) {
     csvLink.href = exportUrl({ ...params(), format: "csv" });
   }
 
-  function drawResult(data) {
-    while (charts.length) charts.pop().destroy();
+  function resultNodes(data) {
     const noTokens = !data.available.tokens;
     canvases.bars.setAttribute(
       "aria-label",
       t("stats.chartBars", { group: t(`stats.group.${data.by}`) }),
     );
     canvases.days.setAttribute("aria-label", t("stats.chartDays"));
-    fill(
-      result,
+    return [
       summary(data),
       data.matched === 0
         ? h("p", { class: "muted" }, t("stats.empty"))
@@ -257,8 +275,34 @@ export async function render(root, ctx) {
               }),
             ),
           ),
-    );
-    drawCharts(data, canvases, charts);
+    ];
+  }
+
+  function applyCharts(data) {
+    if (closed || !data) return;
+    chartSet.apply(typeof Chart === "undefined" ? [] : chartSpecs(data, canvases));
+  }
+
+  function drawResult(data, { inPlace = false } = {}) {
+    latest = data;
+    if (inPlace) {
+      morphChildren(result, resultNodes(data));
+      const created =
+        chartSet.size === 0 &&
+        typeof Chart !== "undefined" &&
+        chartSpecs(data, canvases).length > 0;
+      if (created) {
+        chartTimer.cancel();
+        applyCharts(data);
+        chartTimer.mark();
+      } else chartTimer.call();
+      return;
+    }
+    chartTimer.cancel();
+    fill(result, ...resultNodes(data));
+    remember(result);
+    applyCharts(data);
+    chartTimer.mark();
   }
 
   async function reload() {
@@ -267,10 +311,18 @@ export async function render(root, ctx) {
       syncControls(data);
       drawResult(data);
     } catch (error) {
+      chartTimer.cancel();
+      chartSet.destroy();
       fill(result, h("p", { class: "error", role: "alert" }, error.message));
     }
   }
 
+  async function refresh(guard) {
+    const data = await get("/stats", params());
+    if (guard.closed) return;
+    syncControls(data);
+    drawResult(data, { inPlace: true });
+  }
   add(
     root,
     h(
@@ -291,7 +343,11 @@ export async function render(root, ctx) {
     result,
   );
   await reload();
+  const unwatch = ctx.live?.watch("stats", (_topics, guard) => refresh(guard));
   return () => {
-    while (charts.length) charts.pop().destroy();
+    closed = true;
+    unwatch?.();
+    chartTimer.cancel();
+    chartSet.destroy();
   };
 }

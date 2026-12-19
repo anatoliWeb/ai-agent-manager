@@ -13,6 +13,7 @@ import {
   unavailableBlock,
 } from "../dom.js";
 import { currentLanguage, t } from "../i18n.js";
+import { morphChildren } from "../morph.js";
 import { renderOff } from "./off.js";
 
 const shortId = (id) => (String(id).length > 18 ? `${String(id).slice(0, 18)}…` : String(id));
@@ -265,12 +266,29 @@ export async function render(root, ctx) {
     proposals: h("div", {}, h("p", { class: "muted" }, t("loading"))),
   };
   const detail = h("div", { "aria-live": "polite" });
+  let busy = 0;
+  let deferred = false;
+
+  const guarded =
+    (run) =>
+    async (...args) => {
+      busy += 1;
+      try {
+        return await run(...args);
+      } finally {
+        busy -= 1;
+        if (busy === 0 && deferred) {
+          deferred = false;
+          loadProposals();
+        }
+      }
+    };
 
   const fail = (error) => ctx.notify(errorText(error), true);
   const hasActive = () =>
     (state.activeAgents?.agents ?? 0) > 0 || state.activeAgents?.supervised === true;
 
-  async function createProposal() {
+  const createProposal = guarded(async () => {
     try {
       const data = await post("/advisor/propose", {});
       ctx.notify(
@@ -283,7 +301,7 @@ export async function render(root, ctx) {
     } catch (error) {
       fail(error);
     }
-  }
+  });
 
   function recommendationsView(data) {
     if (data.status === "insufficient_data") {
@@ -586,7 +604,7 @@ export async function render(root, ctx) {
         {
           type: "button",
           disabled: available.length === 0,
-          onclick: async () => {
+          onclick: guarded(async () => {
             if (!select.value) {
               ctx.notify(t("advisor.ai.chooseModel"), true);
               return;
@@ -603,7 +621,7 @@ export async function render(root, ctx) {
             } finally {
               for (const button of buttons) button.disabled = false;
             }
-          },
+          }),
         },
         t(`advisor.ai.${action}`),
       );
@@ -732,7 +750,7 @@ export async function render(root, ctx) {
     return h("p", {}, t("advisor.nothingChanged"));
   }
 
-  async function apply(proposal) {
+  const apply = guarded(async (proposal) => {
     let data;
     try {
       data = await get(`/advisor/proposals/${encodeURIComponent(proposal.id)}/preview`);
@@ -777,9 +795,9 @@ export async function render(root, ctx) {
         true,
       );
     }
-  }
+  });
 
-  async function reject(proposal) {
+  const reject = guarded(async (proposal) => {
     try {
       await post(`/advisor/proposals/${encodeURIComponent(proposal.id)}/reject`);
       ctx.notify(t("advisor.rejected"));
@@ -787,9 +805,9 @@ export async function render(root, ctx) {
     } catch (error) {
       fail(error);
     }
-  }
+  });
 
-  async function rollback(proposal) {
+  const rollback = guarded(async (proposal) => {
     let stored;
     try {
       stored = (await get(`/advisor/proposals/${encodeURIComponent(proposal.id)}`)).proposal;
@@ -815,7 +833,7 @@ export async function render(root, ctx) {
       fill(detail, failureView(error));
       fail(error);
     }
-  }
+  });
 
   function proposalActions(proposal) {
     const button = (key, run, extra = {}) =>
@@ -907,9 +925,9 @@ export async function render(root, ctx) {
     try {
       const data = await get("/advisor/proposals");
       state.activeAgents = data.activeAgents ?? state.activeAgents;
-      fill(slots.proposals, proposalsView(data.proposals));
+      morphChildren(slots.proposals, [proposalsView(data.proposals)]);
     } catch (error) {
-      fill(slots.proposals, h("p", { class: "error", role: "alert" }, errorText(error)));
+      morphChildren(slots.proposals, [h("p", { class: "error", role: "alert" }, errorText(error))]);
     }
   }
 
@@ -923,6 +941,14 @@ export async function render(root, ctx) {
     }
   }
 
+  const unwatch = ctx.live?.watch("advisor", async (_topics, guard) => {
+    if (busy > 0) {
+      deferred = true;
+      return;
+    }
+    if (!guard.closed) await loadProposals();
+  });
+  const stop = () => unwatch?.();
   if (!usable) {
     const banner = h("div", {});
     renderOff(banner, off[0], off[1]);
@@ -933,7 +959,7 @@ export async function render(root, ctx) {
       section(t("advisor.proposals"), slots.proposals, detail),
     );
     await loadProposals();
-    return;
+    return stop;
   }
   add(
     root,
@@ -951,4 +977,5 @@ export async function render(root, ctx) {
   loadRecommendations();
   buildAi();
   await Promise.all([loadProposals(), buildSimulator()]);
+  return stop;
 }

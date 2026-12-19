@@ -4,7 +4,6 @@ import {
   dataTable,
   duration,
   facts,
-  fill,
   h,
   mono,
   notAvailable,
@@ -12,6 +11,7 @@ import {
   shortId,
 } from "../dom.js";
 import { t } from "../i18n.js";
+import { morphChildren, remember } from "../morph.js";
 
 const REFRESH_MS = 5000;
 
@@ -28,7 +28,7 @@ function sessionFacts(session) {
   ]);
 }
 
-function view(data, ctx) {
+export function view(data, ctx) {
   const clear = h(
     "button",
     {
@@ -133,14 +133,30 @@ function view(data, ctx) {
 export async function render(root, ctx) {
   const slot = h("div", {});
   add(root, slot);
+  let closed = false;
   const draw = async () => {
-    fill(slot, view(await get("/slots"), { ...ctx, refresh: draw }));
+    const data = await get("/slots");
+    if (closed) return;
+    const nodes = [view(data, { ...ctx, refresh: draw })];
+    if (slot.childNodes.length === 0) {
+      add(slot, ...nodes);
+      remember(slot);
+    } else morphChildren(slot, nodes);
   };
   await draw();
+  const unwatch = ctx.live?.watch("sessions", async (_topics, guard) => {
+    if (!guard.closed) await draw();
+  });
   const timer = setInterval(() => {
-    if (document.visibilityState === "visible" && !slot.contains(document.activeElement)) {
-      draw().catch((error) => ctx.notify(error.message, true));
+    if (document.visibilityState === "visible") {
+      draw()
+        .then(() => ctx.live?.touch())
+        .catch((error) => ctx.notify(error.message, true));
     }
   }, REFRESH_MS);
-  return () => clearInterval(timer);
+  return () => {
+    closed = true;
+    unwatch?.();
+    clearInterval(timer);
+  };
 }

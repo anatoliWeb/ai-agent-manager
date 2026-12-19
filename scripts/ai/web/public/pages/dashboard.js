@@ -4,7 +4,6 @@ import {
   dataTable,
   facts,
   label,
-  fill,
   h,
   mono,
   notAvailable,
@@ -14,6 +13,7 @@ import {
   yesNo,
 } from "../dom.js";
 import { t } from "../i18n.js";
+import { morphChildren, remember } from "../morph.js";
 
 export function profileText(profile) {
   const parts = [profile.configured];
@@ -95,53 +95,70 @@ function modelsTable(opencode) {
   });
 }
 
-export async function render(root) {
-  const overview = await get("/overview");
-  const providersSlot = h("div", {}, providersTable(overview, null));
-  const modelsSlot = h("div", {}, modelsTable(null));
+export function view(state) {
+  const { overview, opencode, slots } = state;
   const session = overview.session;
-  add(
-    root,
-    facts([
+  return [
+    facts(
       [
-        t("dashboard.project"),
-        h("span", {}, overview.project.name, " ", mono(overview.project.root)),
-      ],
-      [t("dashboard.version"), overview.version],
-      [t("dashboard.profile"), profileText(overview.profile)],
-      [t("dashboard.mode"), t(`mode.${overview.mode}`)],
-      [
-        t("dashboard.agents"),
-        t("dashboard.agentsOf", { active: overview.agents.active, max: overview.agents.max }),
-      ],
-      [t("dashboard.queue"), t("dashboard.waiting", { count: overview.queue.waiting })],
-      [
-        t("dashboard.session"),
-        session ? `${session.status}${session.agent ? `, ${session.agent}` : ""}` : t("none"),
-      ],
-    ]),
+        [
+          t("dashboard.project"),
+          h("span", {}, overview.project.name, " ", mono(overview.project.root)),
+        ],
+        [t("dashboard.version"), overview.version],
+        [t("dashboard.profile"), profileText(overview.profile)],
+        [t("dashboard.mode"), t(`mode.${overview.mode}`)],
+        [
+          t("dashboard.agents"),
+          t("dashboard.agentsOf", { active: overview.agents.active, max: overview.agents.max }),
+        ],
+        [t("dashboard.queue"), t("dashboard.waiting", { count: overview.queue.waiting })],
+        slots ? [t("dashboard.leases"), num(slots.leases.length)] : null,
+        [
+          t("dashboard.session"),
+          session ? `${session.status}${session.agent ? `, ${session.agent}` : ""}` : t("none"),
+        ],
+      ].filter(Boolean),
+    ),
     overview.profile.error
       ? h("p", { class: "error", role: "alert" }, overview.profile.error)
       : null,
-    section(t("dashboard.providers"), providersSlot),
-    section(t("dashboard.models"), modelsSlot),
+    section(t("dashboard.providers"), providersTable(overview, opencode)),
+    section(t("dashboard.models"), modelsTable(opencode)),
     section(t("dashboard.stats", { days: overview.stats.days ?? 7 }), statsFacts(overview.stats)),
-  );
+  ];
+}
+
+const loadSlots = () => get("/slots").catch(() => null);
+
+export async function render(root, ctx) {
+  const [overview, slots] = await Promise.all([get("/overview"), loadSlots()]);
+  const state = { overview, slots, opencode: null };
+  add(root, ...view(state));
+  remember(root);
   let active = true;
+  const show = () => morphChildren(root, view(state));
   get("/opencode")
     .then((opencode) => {
       if (!active) return;
-      fill(providersSlot, providersTable(overview, opencode));
-      fill(modelsSlot, modelsTable(opencode));
+      state.opencode = opencode;
+      show();
     })
     .catch((error) => {
       if (!active) return;
       const failed = { available: false, reason: error.message };
-      const opencode = { providers: failed, models: failed };
-      fill(providersSlot, providersTable(overview, opencode));
-      fill(modelsSlot, modelsTable(opencode));
+      state.opencode = { providers: failed, models: failed };
+      show();
     });
+  const unwatch = ctx?.live?.watch("dashboard", async (_topics, guard) => {
+    const [next, nextSlots] = await Promise.all([get("/overview"), loadSlots()]);
+    if (guard.closed || !active) return;
+    state.overview = next;
+    state.slots = nextSlots ?? state.slots;
+    show();
+  });
   return () => {
     active = false;
+    unwatch?.();
   };
 }

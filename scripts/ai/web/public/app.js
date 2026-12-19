@@ -1,6 +1,7 @@
-import { get } from "./api.js";
+import { get, panelToken, renewToken } from "./api.js";
 import { errorMessage, h } from "./dom.js";
 import { loadLanguage, setLanguage, currentLanguage, t } from "./i18n.js";
+import { createLive, indicatorText } from "./live.js";
 import * as advisor from "./pages/advisor.js";
 import * as agents from "./pages/agents.js";
 import * as analytics from "./pages/analytics.js";
@@ -27,6 +28,23 @@ const notice = document.getElementById("notice");
 let cleanup = null;
 let renderToken = 0;
 let features = { analytics: { enabled: false }, advisor: { enabled: false } };
+const live = createLive({
+  fetchImpl: (url, options) => fetch(url, options),
+  token: panelToken,
+  refreshToken: renewToken,
+  document,
+});
+const liveState = document.getElementById("live-state");
+const liveUpdated = document.getElementById("live-updated");
+
+function renderLive() {
+  const text = indicatorText(live.mode, live.updatedAt, { t, language: currentLanguage() });
+  liveState.textContent = text.state;
+  liveState.parentElement.dataset.state = live.mode;
+  liveState.parentElement.title = text.help;
+  liveUpdated.textContent = text.updated;
+}
+live.onChange(renderLive);
 
 function notify(message, isError = false) {
   notice.textContent = message;
@@ -51,6 +69,8 @@ function translateShell() {
   document.getElementById("skip").textContent = t("skip");
   document.getElementById("lang").setAttribute("aria-label", t("language"));
   nav.setAttribute("aria-label", t("nav.label"));
+  document.getElementById("live").setAttribute("aria-label", t("live.label"));
+  renderLive();
   for (const button of document.querySelectorAll("[data-lang]")) {
     button.setAttribute("aria-pressed", String(button.dataset.lang === currentLanguage()));
   }
@@ -90,13 +110,14 @@ async function show({ focus }) {
   const rerender = () => show({ focus: false });
   try {
     const fresh = h("div", { class: "page" });
-    const stop = await page.render(fresh, { notify, rerender, features });
+    const stop = await page.render(fresh, { notify, rerender, features, live });
     if (ticket !== renderToken) {
       stop?.();
       return;
     }
     cleanup = stop ?? null;
     body.replaceWith(fresh);
+    live.touch();
   } catch (error) {
     if (ticket === renderToken) body.replaceChildren(errorMessage(error));
   }
@@ -115,5 +136,24 @@ window.addEventListener("hashchange", () => {
   show({ focus: true });
 });
 
+live.bus.subscribe(["settings"], async () => {
+  const before = JSON.stringify(features);
+  await loadFeatures();
+  if (JSON.stringify(features) === before) return;
+  translateShell();
+  const entry = PAGES.find(([name]) => name === pageId());
+  if (entry?.[2] && !features[entry[2]].enabled) show({ focus: false });
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") live.client.hidden();
+  else live.client.visible();
+});
+window.addEventListener("online", () => live.client.setOnline(true));
+window.addEventListener("offline", () => live.client.setOnline(false));
+window.addEventListener("pagehide", () => live.stop());
+
 await loadLanguage();
 await show({ focus: false });
+if (navigator.onLine === false) live.client.setOnline(false);
+live.start();

@@ -15,9 +15,15 @@
     <a class="skip" href="#main" id="skip">Skip to content</a>
     <header class="top">
       <span class="brand">AI Agent Manager</span>
-      <div class="lang" role="group" id="lang" aria-label="Language">
-        <button type="button" data-lang="en" lang="en">English</button>
-        <button type="button" data-lang="uk" lang="uk">Українська</button>
+      <div class="tools">
+        <div class="live" id="live" role="group" aria-label="Live updates" data-state="connecting">
+          <span id="live-state" aria-live="polite"></span>
+          <span id="live-updated" class="muted"></span>
+        </div>
+        <div class="lang" role="group" id="lang" aria-label="Language">
+          <button type="button" data-lang="en" lang="en">English</button>
+          <button type="button" data-lang="uk" lang="uk">Українська</button>
+        </div>
       </div>
     </header>
     <div class="layout">

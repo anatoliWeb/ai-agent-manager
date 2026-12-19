@@ -1,6 +1,7 @@
 import { get, post } from "../api.js";
 import { add, dataTable, h, mono, notAvailable, section } from "../dom.js";
 import { t } from "../i18n.js";
+import { morphChildren, remember } from "../morph.js";
 
 function inUse(role) {
   const { effective } = role;
@@ -47,13 +48,11 @@ function assignControl(role, data, ctx) {
     },
     t("apply"),
   );
-  return h("div", { class: "inline" }, select, apply);
+  return h("div", { class: "inline", "data-live-group": role.id }, select, apply);
 }
 
-export async function render(root, ctx) {
-  const data = await get("/agents");
-  add(
-    root,
+export function view(data, ctx) {
+  return [
     h("p", { class: "muted" }, t("agents.profileNote", { profile: data.profile })),
     data.lockedBy ? h("p", {}, t("agents.envWins", { name: data.lockedBy })) : null,
     dataTable({
@@ -100,5 +99,17 @@ export async function render(root, ctx) {
           ),
         )
       : null,
-  );
+  ];
+}
+
+export async function render(root, ctx) {
+  const data = await get("/agents");
+  add(root, ...view(data, ctx));
+  remember(root);
+  const unwatch = ctx.live?.watch("agents", async (_topics, guard) => {
+    const next = await get("/agents");
+    if (guard.closed) return;
+    morphChildren(root, view(next, ctx));
+  });
+  return () => unwatch?.();
 }

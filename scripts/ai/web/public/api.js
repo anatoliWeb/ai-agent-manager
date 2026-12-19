@@ -1,6 +1,21 @@
 import { t } from "./i18n.js";
 
-const token = document.querySelector('meta[name="aam-token"]')?.content ?? "";
+let token = document.querySelector('meta[name="aam-token"]')?.content ?? "";
+
+export const panelToken = () => token;
+
+export async function renewToken() {
+  try {
+    const response = await fetch("/", { cache: "no-store" });
+    const html = await response.text();
+    const next = /name="aam-token" content="([^"]+)"/.exec(html)?.[1];
+    if (!next || next === token) return false;
+    token = next;
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 async function request(path, options) {
   let response;
