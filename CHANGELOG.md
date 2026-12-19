@@ -7,6 +7,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Added
 
 - A connection indicator in the header of the web panel (an icon whose shape and colour show Live, Connecting, Reconnecting, Polling, Offline or unknown; the latency of the local server measured with a light `GET /api/health` request; a popover with the state, transport, last heartbeat, last data update and version; handling of computer sleep and wake) and an original logo with `favicon.svg`, `favicon.ico`, the header logo and the logo in both README files. It shows the state of the local panel server only, not the availability of any provider. See [docs/web-panel.md](docs/web-panel.md#connection-indicator).
+- `ai-agent preflight`, run automatically before every supervised `run` and `resume`: it checks that the OpenCode runtime (for example WSL) is in the project directory, that Git, Node.js 20+, Bash and the package manager chosen by the lockfile start, and that the effective role permissions allow the safe commands and deny the dangerous ones. A failed check stops the run before any model prompt. The lists are data in `.opencode/config/preflight.json`. See [docs/commands.md](docs/commands.md#preflight).
+
+### Fixed
+
+- A supervised run now rejects the first permission request once and ends as a non-provider failure. Before, the run went on and the same blocked call could repeat; the provider health is not changed.
+- The implementation roles (`developer`, `frontend`, `backend`, `qa`, `devops`) allow `git --version`, `node --version`, `node --test`, and the `test`, `build` and `lint` scripts of `pnpm` and `npm`; every other shell command still asks and the destructive Git commands stay denied. The coordinator may run `git --version`.
 
 ## [0.2.4] - 2026-12-19
 

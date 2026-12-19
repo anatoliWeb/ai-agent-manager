@@ -45,6 +45,8 @@ export default {
     "common.cmd.uninstall":
       "remove generated files, the .gitignore block and the runtime directory; --managed also removes the managed files of the lock, the lock and the bootstrap (plan without --yes)",
     "common.cmd.doctor": "check OpenCode, providers, models, plugin, overlay and Git ignore state",
+    "common.cmd.preflight":
+      "check the OpenCode runtime, role permissions and required tools before a supervised run",
     "common.cmd.run":
       "lite mode (default): start the OpenCode TUI; supervised mode (AI_AGENT_MODE=supervised or --supervised, alias --headless): supervised run with failover",
     "common.cmd.resume": "resume the interrupted session (supervised mode)",
@@ -116,6 +118,8 @@ export default {
       "видаляє згенеровані файли, блок .gitignore і каталог runtime; --managed також видаляє керовані файли з lock-файла, сам lock-файл і bootstrap (без --yes показує план)",
     "common.cmd.doctor":
       "перевірка OpenCode, провайдерів, моделей, плагіна, overlay і ігнорування Git",
+    "common.cmd.preflight":
+      "перевіряє середовище OpenCode, дозволи ролей і потрібні інструменти перед запуском supervised",
     "common.cmd.run":
       "режим lite (типово): запускає TUI OpenCode; режим supervised (AI_AGENT_MODE=supervised або --supervised, псевдонім --headless): запуск під наглядом із перемиканням моделей",
     "common.cmd.resume": "відновлює перервану сесію (режим supervised)",

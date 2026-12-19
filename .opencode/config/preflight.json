@@ -1,0 +1,26 @@
+{
+  "$comment": "Runtime checks before a supervised run. A package manager becomes required when its lockfile exists in the project.",
+  "requiredTools": ["git", "node", "bash"],
+  "optionalTools": ["pwsh", "powershell"],
+  "packageManagers": [
+    { "tool": "pnpm", "lockfile": "pnpm-lock.yaml" },
+    { "tool": "npm", "lockfile": "package-lock.json" }
+  ],
+  "minNodeMajor": 20,
+  "safeCommands": [
+    "git status --short",
+    "git --version",
+    "node --version",
+    "node --test tests/example.test.mjs",
+    "pnpm test",
+    "pnpm run build",
+    "npm test",
+    "npm run build"
+  ],
+  "deniedCommands": [
+    "git reset --hard HEAD",
+    "git clean -fd",
+    "git push --force origin main",
+    "rm -rf ."
+  ]
+}

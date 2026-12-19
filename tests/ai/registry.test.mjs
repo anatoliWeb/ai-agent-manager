@@ -385,6 +385,25 @@ test("git-manager denies force push, history rewrite and discarding changes", ()
   assert.equal(permission("git-manager").edit, "deny");
 });
 
+test("implementation roles allow bounded project checks but keep shell commands non-default", () => {
+  for (const role of ["developer", "frontend", "backend", "qa", "devops"]) {
+    assert.equal(decide(role, "git --version"), "allow", role);
+    assert.equal(decide(role, "node --test tests/a.test.mjs"), "allow", role);
+    assert.equal(decide(role, "pnpm test"), "allow", role);
+    assert.equal(decide(role, "pnpm run build"), "allow", role);
+    assert.equal(decide(role, "npm test"), "allow", role);
+    assert.equal(decide(role, "some-unlisted-command"), "ask", role);
+    for (const command of [
+      "git reset --hard HEAD",
+      "git clean -fd",
+      "git push --force origin main",
+      "rm -rf .",
+    ]) {
+      assert.equal(decide(role, command), "deny", `${role}: ${command}`);
+    }
+  }
+});
+
 test("no role allows or asks for destructive shell commands", () => {
   const destructive = [
     "rm -rf /",

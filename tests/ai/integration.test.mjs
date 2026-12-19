@@ -200,7 +200,7 @@ describe("supervisor against a real OpenCode server and a local mock provider", 
   );
 
   it(
-    "g) a tool call that needs permission is rejected in headless mode and the run ends",
+    "g) a tool call that needs permission is rejected once in headless mode and the run fails without a provider switch",
     { timeout: 5 * MINUTE },
     async (t) => {
       const s = makeScenario({
@@ -216,8 +216,13 @@ describe("supervisor against a real OpenCode server and a local mock provider", 
         eventNames(s).includes("permission-rejected"),
         "the permission request was ignored",
       );
-      assert.equal(out.status, "done", s.lines.join("\n"));
-      assert.equal(out.switches.length, 0, "a pending permission must not count as a stall");
+      assert.equal(out.status, "failed", s.lines.join("\n"));
+      assert.equal(out.switches.length, 0, "a rejected permission must not switch the provider");
+      assert.equal(
+        eventNames(s).filter((name) => name === "permission-rejected").length,
+        1,
+        "the permission request was rejected more than once",
+      );
       assert.equal(readState(s.ctx).providers.gpt?.state ?? "closed", "closed");
       assert.deepEqual(mainProviders(s), ["mk_gpt"]);
     },

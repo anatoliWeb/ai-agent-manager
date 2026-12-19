@@ -26,6 +26,22 @@ permission:
     "Get-ChildItem*": allow
     "Get-Content*": allow
     "Select-String*": allow
+    "git --version*": allow
+    "git grep*": allow
+    "node --version*": allow
+    "node --test*": allow
+    "pnpm --version*": allow
+    "pnpm test*": allow
+    "pnpm run test*": allow
+    "pnpm build*": allow
+    "pnpm run build*": allow
+    "pnpm lint*": allow
+    "pnpm run lint*": allow
+    "npm --version*": allow
+    "npm test*": allow
+    "npm run test*": allow
+    "npm run build*": allow
+    "npm run lint*": allow
     "git commit*": ask
     "git push*": ask
     "git reset --hard*": deny

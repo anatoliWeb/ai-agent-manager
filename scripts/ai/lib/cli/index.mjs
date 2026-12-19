@@ -15,7 +15,8 @@ import {
   uninstallManagedCommand,
   versionCommand,
 } from "./lifecycle.mjs";
-import { markCommand, markedCommand, resumeCommand, runCommand } from "./run.mjs";
+import { markCommand, markedCommand, preflightCommand, resumeCommand, runCommand } from "./run.mjs";
+import { runPreflight } from "../preflight.mjs";
 
 const usageError = (ctx, key) => failure(translator(ctx), key);
 
@@ -238,6 +239,11 @@ const COMMANDS = {
       return { code: report.code, data: report, lines: formatDoctor(report, translator(ctx)) };
     },
   },
+  preflight: {
+    usage: "preflight",
+    summary: "common.cmd.preflight",
+    handler: (ctx, parsed, deps) => preflightCommand(ctx, parsed, deps),
+  },
   run: {
     usage:
       "run [--role <id>] [--escalate <role[,role]>] [--task <id>] [--cycle <id>] [--session <id>] [--prompt-file <file>] [--supervised|--interactive] [--stall-seconds N] [-- <prompt words>]",
@@ -334,6 +340,7 @@ export async function runCli(argv, { io = processIo, env = process.env, deps = {
   });
   const handlerDeps = {
     ...defaultDeps,
+    preflight: (ctx, options) => runPreflight(ctx, options),
     loadSupervisor: () => import("../supervisor.mjs"),
     io,
     ...deps,

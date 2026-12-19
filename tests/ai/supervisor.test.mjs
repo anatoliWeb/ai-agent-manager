@@ -386,7 +386,7 @@ describe("supervised headless run against a fake OpenCode server", () => {
     assert.equal(r.prompts().length, 0);
   });
 
-  it("rejects permission requests in headless mode", async () => {
+  it("stops on the first rejected permission without provider fallback or repeated replies", async () => {
     const r = makeRepo({ behavior: { openai: "permission" } });
     const out = await runSupervised(r.ctx, {
       prompt: "task",
@@ -394,10 +394,21 @@ describe("supervised headless run against a fake OpenCode server", () => {
       sleep: noSleep,
       stallSeconds: 5,
     });
-    assert.ok(["done", "failed"].includes(out.status));
-    const lines = readFileSync(r.logFile, "utf8");
-    assert.match(lines, /"permission-reply".*"reject"/);
-    assert.ok(r.events().some((e) => e.event === "permission-rejected"));
+    assert.equal(out.status, "failed");
+    assert.match(out.message, /not a provider fault/);
+    const log = readFileSync(r.logFile, "utf8")
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .map((line) => JSON.parse(line));
+    assert.equal(
+      log.filter((entry) => entry.type === "permission-reply" && entry.response === "reject")
+        .length,
+      1,
+    );
+    assert.equal(log.filter((entry) => entry.type === "abort").length, 1);
+    assert.equal(r.events().filter((event) => event.event === "permission-rejected").length, 1);
+    assert.ok(!r.events().some((event) => event.event === "provider-failure"));
+    assert.ok(!r.events().some((event) => event.event === "model-switch"));
   });
 });
 

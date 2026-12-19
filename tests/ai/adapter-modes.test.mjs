@@ -227,7 +227,7 @@ describe("settings: mode and server binding", () => {
 });
 
 describe("lite and supervised modes in the command line", () => {
-  function setup(env = {}) {
+  function setup(env = {}, preflight = { ok: true, issues: [], warnings: [] }) {
     const repo = makeRepo();
     repos.push(repo);
     const calls = [];
@@ -250,6 +250,7 @@ describe("lite and supervised modes in the command line", () => {
     const deps = {
       loadSupervisor: async () => supervisor,
       resolveLauncher: () => ({ ok: false, reason: "no launcher in this test" }),
+      preflight: async () => preflight,
       io,
     };
     const run = (args) =>
@@ -291,6 +292,20 @@ describe("lite and supervised modes in the command line", () => {
     assert.equal(await s.run(["run", "--", "fix", "the", "bug"]), 0);
     assert.equal(s.calls[0][0], "supervised");
     assert.equal(s.calls[0][1].prompt, "fix the bug");
+  });
+
+  test("a failed preflight blocks the supervised run before the supervisor is loaded", async () => {
+    const s = setup(
+      { AI_AGENT_MODE: "supervised" },
+      {
+        ok: false,
+        issues: [{ key: "run.preflight.missingTool", params: { tool: "git" } }],
+        warnings: [],
+      },
+    );
+    assert.equal(await s.run(["run", "--", "fix", "the", "bug"]), 2);
+    assert.equal(s.calls.length, 0);
+    assert.ok(s.lines.some((line) => /missing.*git/.test(line)));
   });
 
   test("a supervised run without a prompt is a usage error", async () => {

@@ -90,13 +90,15 @@ async function runPrompt(sessionID, body) {
     return;
   }
   if (behavior === "permission") {
-    emit("permission.asked", {
-      id: "per_1",
-      sessionID,
-      permission: "webfetch",
-      patterns: ["https://example.invalid/fake"],
-      always: ["*"],
-    });
+    for (let index = 1; index <= 18; index += 1) {
+      emit("permission.asked", {
+        id: `per_${index}`,
+        sessionID,
+        permission: "bash",
+        patterns: ["git status --short"],
+        always: ["*"],
+      });
+    }
     await sleep(150);
   }
   const seenBefore =

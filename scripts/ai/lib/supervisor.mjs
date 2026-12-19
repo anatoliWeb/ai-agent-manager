@@ -136,6 +136,7 @@ async function driveAttempt({
   let outcome = null;
   let sawWork = false;
   let permissionStuck = false;
+  let permissionSeen = false;
   let lastModel = null;
   let isOpen = false;
   const retryLimit =
@@ -233,7 +234,8 @@ async function driveAttempt({
         else activeTools.delete(event.callId);
         break;
       case "permission":
-        if (!family.has(event.sessionId)) break;
+        if (!family.has(event.sessionId) || permissionSeen) break;
+        permissionSeen = true;
         logEvent(ctx, "permission-rejected", {
           session: event.sessionId,
           permission: event.permission,
@@ -245,6 +247,12 @@ async function driveAttempt({
             session: event.sessionId,
             message: redact(error.message, 160),
           });
+        });
+        finish({
+          kind: "permission-rejected",
+          sessionID: event.sessionId,
+          child: event.sessionId !== rootId,
+          permission: event.permission,
         });
         break;
       default:
@@ -594,6 +602,9 @@ async function supervise(ctx, opts) {
       };
       const NOT_PROVIDER = {
         "permission-stuck": localized("run.cause.permissionStuck"),
+        "permission-rejected": localized("run.cause.permissionRejected", {
+          permission: outcome.permission ?? "unknown",
+        }),
         "tool-stalled": localized("run.cause.toolStalled", {
           seconds: Math.round(toolStallMs / 1000),
         }),

@@ -10,6 +10,17 @@ import { failure, localizeParseError } from "./format.mjs";
 
 export const EXIT_BY_STATUS = { done: 0, paused: 3, failed: 1, stopped: 4 };
 
+function preflightLines(report, t) {
+  const lines = report.ok ? [t("run.preflight.passed")] : [t("run.preflight.failed")];
+  for (const warning of report.warnings ?? []) {
+    lines.push(`warning: ${t(warning.key, warning.params)}`);
+  }
+  for (const issue of report.issues ?? []) {
+    lines.push(`error: ${t(issue.key, issue.params)}`);
+  }
+  return lines;
+}
+
 const gateFailure = (t, gate) => ({
   code: 2,
   data: { ok: false, error: gate.message },
@@ -107,6 +118,15 @@ export async function runCommand(ctx, parsed, deps) {
 
   const prompt = readPrompt({ flags, rest });
   if (prompt.error) return failure(t, ...prompt.error);
+  const preflight = await deps.preflight(ctx, { role: flags.role });
+  if (!preflight.ok) {
+    return {
+      code: 2,
+      data: { ok: false, preflight },
+      lines: preflightLines(preflight, t),
+    };
+  }
+  for (const line of preflightLines(preflight, t)) deps.io.err(line);
   const supervisor = await deps.loadSupervisor();
   const result = await supervisor.runSupervised(ctx, {
     role: flags.role,
@@ -122,6 +142,15 @@ export async function runCommand(ctx, parsed, deps) {
   return toExit(result, t);
 }
 
+export async function preflightCommand(ctx, parsed, deps) {
+  const report = await deps.preflight(ctx, { role: parsed.flags.role });
+  return {
+    code: report.ok ? 0 : 2,
+    data: report,
+    lines: preflightLines(report, translator(ctx)),
+  };
+}
+
 export async function resumeCommand(ctx, parsed, deps) {
   const t = translator(ctx);
   const stall = parsePositiveInt(parsed.flags["stall-seconds"], "stall-seconds");
@@ -130,6 +159,15 @@ export async function resumeCommand(ctx, parsed, deps) {
   if (!parsed.flags.supervised && settings.mode !== "supervised") {
     return failure(t, "run.err.resumeNeedsSupervised");
   }
+  const preflight = await deps.preflight(ctx, {});
+  if (!preflight.ok) {
+    return {
+      code: 2,
+      data: { ok: false, preflight },
+      lines: preflightLines(preflight, t),
+    };
+  }
+  for (const line of preflightLines(preflight, t)) deps.io.err(line);
   const supervisor = await deps.loadSupervisor();
   const result = await supervisor.resumeSession(ctx, { io: deps.io, stallSeconds: stall.value });
   return toExit(result, t);

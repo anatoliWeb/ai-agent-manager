@@ -151,6 +151,14 @@ doctor: 10 ok, 2 warn, 0 fail
 
 The levels `OK`, `WARN` and `FAIL` are never translated. Doctor also checks the install lock file, the manager version, the Git mode, the submodule (when the lock file records one) and the managed files. The examples above are the English output; with `AI_LANG=uk` the same lines are Ukrainian, as shown in [uk/commands.md](uk/commands.md#doctor).
 
+### preflight
+
+```powershell
+node scripts/ai/ai-agent.mjs preflight
+```
+
+Checks the actual OpenCode runtime's working directory and availability of Git, Node.js, Bash, plus the package manager selected by the workspace lockfile. It also reads effective permissions with `opencode debug agent` for the coordinator and implementation roles. A supervised `run` and `resume` perform this check automatically before sending any model prompt. A tool counts only if it starts (`--version` succeeds), and Node.js must be 20 or newer. A missing or non-starting required tool, or a required command that is still `ask`/`deny`, blocks the run. Optional tools (`pwsh`, `powershell`, and a package manager that the workspace lockfile does not select) only produce warnings. The tool names, safe and denied commands, lockfile-to-package-manager map and the minimum Node.js version are data in `.opencode/config/preflight.json`. During `run` and `resume` the preflight lines go to stderr, so `--json` output stays valid. This command makes no model or provider request.
+
 ## Changing configuration
 
 All commands in this section check the OpenCode version before writing. A major version outside the range blocks the write (exit code 2); a newer minor version gives a warning. The version result is cached in `.opencode/runtime/opencode-version.json` for 24 hours.
@@ -376,7 +384,7 @@ The mode comes from `AI_AGENT_MODE` (`lite` by default); flags override it for o
 
 Mode `lite`: applies the configuration and starts the TUI `opencode --agent <role>` with the inherited terminal; there is no server and no extra process. The plugin only records failures (see [failover-and-recovery.md](uk/failover-and-recovery.md) (Ukrainian)). If there is no usable provider, it prints a message and returns 3.
 
-Mode `supervised`: takes `session.json` (a second concurrent `run` or `resume` is refused: "another run is active", exit code 1), starts `opencode serve`, sends the prompt, listens to events and on a failure retries or switches the model in the same session. A new run starts a clean session record (`cycle`, `sessionId`, step marks, `promptFile` are reset; `gitHead` is kept). The run ends with status `failed` (exit code 1) without changing provider health for `tool-stalled`, `permission-stuck`, `server-lost` and a sub-agent failure with an unknown model. Without a prompt: exit code 2. It prints progress lines `[ai-agent] ...` and a summary:
+Mode `supervised`: takes `session.json` (a second concurrent `run` or `resume` is refused: "another run is active", exit code 1), runs preflight, starts `opencode serve`, sends the prompt, listens to events and on a provider failure retries or switches the model in the same session. A new run starts a clean session record (`cycle`, `sessionId`, step marks, `promptFile` are reset; `gitHead` is kept). A permission request is rejected once and immediately stops the session family; this is a non-provider failure and does not retry or change provider health. Runtime, permission, stalled-tool, server-lost and unattributed subagent failures also do not affect provider health. Without a prompt: exit code 2. It prints progress lines `[ai-agent] ...` and a summary:
 
 ```text
 [ai-agent] orchestrator -> openai/gpt-6.3-astra (high), profile hybrid/hybrid

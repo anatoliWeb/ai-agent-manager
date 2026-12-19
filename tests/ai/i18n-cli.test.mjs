@@ -22,6 +22,7 @@ const online = {
   listModels: () => new Set(),
   listProviders: () => [],
   gitCheckIgnore: () => true,
+  preflight: async () => ({ ok: true, issues: [], warnings: [] }),
 };
 
 const offline = {

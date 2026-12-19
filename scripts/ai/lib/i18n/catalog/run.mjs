@@ -42,11 +42,35 @@ export default {
     "run.msg.alreadyDone": "the last run is already done",
     "run.msg.noPromptFile": "the record has no session id and no prompt file",
     "run.cause.permissionStuck": "a permission request could not be rejected",
+    "run.cause.permissionRejected":
+      'OpenCode requested permission "{permission}" that the configured role did not allow; the session family was stopped',
     "run.cause.toolStalled": "a tool did not finish within {seconds}s",
     "run.cause.serverLost": "OpenCode server lost {detail}",
     "run.cause.notProvider": "{message} (not a provider fault)",
     "run.cause.subagentUnknown":
       "a subagent failed and its model is unknown ({class}); no provider was charged",
+    "run.preflight.missingTool": "required runtime tool is missing: {tool}",
+    "run.preflight.optionalTool": "optional runtime tool is unavailable: {tool}",
+    "run.preflight.brokenTool": "required runtime tool is found but does not run: {tool}",
+    "run.preflight.brokenOptionalTool": "optional runtime tool is found but does not run: {tool}",
+    "run.preflight.nodeVersion":
+      "Node.js {found} is too old in the runtime; {required}+ is required",
+    "run.preflight.agentConfig":
+      'could not read effective OpenCode permissions for role "{role}": {detail}',
+    "run.preflight.bashDisabled": 'shell access is disabled for implementation role "{role}"',
+    "run.preflight.commandPermission": 'role "{role}" does not allow the safe command "{command}"',
+    "run.preflight.dangerNotDenied":
+      'role "{role}" does not explicitly deny dangerous command "{command}"',
+    "run.preflight.editPermission": 'role "{role}" cannot edit files in the workspace',
+    "run.preflight.taskPermission":
+      'coordinator "{role}" cannot delegate to "{child}" under the effective permissions',
+    "run.preflight.launcher": "OpenCode launcher is unavailable: {detail}",
+    "run.preflight.runtimeProbe": "could not inspect the OpenCode runtime: {detail}",
+    "run.preflight.cwdMismatch":
+      "OpenCode runtime started in a different workspace (expected {expected}, got {actual})",
+    "run.preflight.passed":
+      "preflight passed: runtime tools and effective role permissions are ready",
+    "run.preflight.failed": "preflight blocked the run before any model prompt:",
     "run.interactive.invalidRegistry": "registry invalid: {errors}",
     "run.interactive.noProvider": 'no allowed provider is available; see "ai-agent status"',
   },
@@ -94,11 +118,35 @@ export default {
     "run.msg.alreadyDone": "останній запуск уже завершено",
     "run.msg.noPromptFile": "у записі немає id сесії та файла промпта",
     "run.cause.permissionStuck": "запит дозволу не вдалося відхилити",
+    "run.cause.permissionRejected":
+      'OpenCode запросив дозвіл "{permission}", якого немає в політиці ролі; сімейство сесій зупинено',
     "run.cause.toolStalled": "інструмент не завершився за {seconds}s",
     "run.cause.serverLost": "втрачено сервер OpenCode {detail}",
     "run.cause.notProvider": "{message} (це не збій провайдера)",
     "run.cause.subagentUnknown":
       "субагент завершився помилкою, його модель невідома ({class}); жоден провайдер не враховано",
+    "run.preflight.missingTool": "у середовищі виконання немає обов'язкового інструмента: {tool}",
+    "run.preflight.optionalTool": "необов'язковий інструмент недоступний: {tool}",
+    "run.preflight.brokenTool": "обов'язковий інструмент знайдено, але він не запускається: {tool}",
+    "run.preflight.brokenOptionalTool":
+      "необов'язковий інструмент знайдено, але він не запускається: {tool}",
+    "run.preflight.nodeVersion":
+      "Node.js {found} у середовищі занадто старий; потрібен {required}+",
+    "run.preflight.agentConfig":
+      'не вдалося прочитати ефективні дозволи OpenCode для ролі "{role}": {detail}',
+    "run.preflight.bashDisabled": 'доступ до shell вимкнений для ролі виконання "{role}"',
+    "run.preflight.commandPermission": 'роль "{role}" не дозволяє безпечну команду "{command}"',
+    "run.preflight.dangerNotDenied":
+      'роль "{role}" не має явної заборони небезпечної команди "{command}"',
+    "run.preflight.editPermission": 'роль "{role}" не може редагувати файли в робочій теці',
+    "run.preflight.taskPermission":
+      'координатор "{role}" не може делегувати роль "{child}" за ефективними дозволами',
+    "run.preflight.launcher": "лаунчер OpenCode недоступний: {detail}",
+    "run.preflight.runtimeProbe": "не вдалося перевірити середовище OpenCode: {detail}",
+    "run.preflight.cwdMismatch":
+      "середовище OpenCode запущено в іншій теці (очікувалась {expected}, отримано {actual})",
+    "run.preflight.passed": "preflight пройдено: інструменти й ефективні дозволи ролей готові",
+    "run.preflight.failed": "preflight зупинив запуск до надсилання промпту моделі:",
     "run.interactive.invalidRegistry": "реєстр недійсний: {errors}",
     "run.interactive.noProvider": 'немає дозволеного провайдера; див. "ai-agent status"',
   },
