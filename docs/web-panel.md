@@ -83,6 +83,47 @@ The Settings page writes the user overrides, the same layer as `ai-agent config 
 
 The language of the panel is kept in the browser (`localStorage`). The first value is the override `language` when it is not `auto`, otherwise the language of the browser. Language rules for command output: [configuration.md](configuration.md#language).
 
+## Live updates
+
+Open pages follow the data without a reload. The panel serves a Server-Sent Events stream, `GET /api/events`, on the same local server: no WebSocket, no second port, no new dependency.
+
+**What is streamed.** Only the names of the topics that changed and counters. The topics are `agents`, `slots`, `stats`, `outcomes`, `errors`, `fallback`, `settings`, `proposals` and `session`. An event never carries a record, a path, a token or file content; the page asks the existing GET endpoints for the data. The events are `hello` (instance, version, counters, heartbeat), `invalidate` (`seq`, `topics`, `versions`, `at`), `resync`, `shutdown` and a `: ping` comment every 15 seconds. Every event has an `id`; the server keeps the last 200 for `Last-Event-ID`, and answers with `resync` when the id is too old or comes from another run.
+
+**Where the events come from.** The panel cannot subscribe to your OpenCode process. It watches the files that the plugin, the supervisor and the commands already write, and nothing else. A change that is not written to one of these files does not reach the panel.
+
+| File                                                  | Topics                                                                                        |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| `.opencode/runtime/slots.json`, `leases.json`         | `slots`                                                                                       |
+| `.opencode/runtime/state.json`                        | `agents`, `fallback`                                                                          |
+| `.opencode/runtime/session.json`, `task-current.json` | `session`                                                                                     |
+| `.opencode/runtime/stats.jsonl`                       | `stats`, and `errors` (and `fallback`) when the new tail holds error, retry or switch records |
+| `.opencode/runtime/outcomes.jsonl`                    | `outcomes`                                                                                    |
+| `.opencode/runtime/log.jsonl`                         | `fallback`                                                                                    |
+| `.opencode/local.json`                                | `settings`, `agents`                                                                          |
+| `.opencode/runtime/advisor/proposals/*`               | `proposals`                                                                                   |
+
+For the statistics file the server reads only the newly appended bytes (at most 64 KiB) and only looks for the record kinds; it sends none of the content.
+
+**What each page follows.** Dashboard: `slots`, `agents`, `fallback`, `session`, `stats`, `errors`, `settings`. Agents: `agents`, `settings`, `fallback`, `slots`. Profiles: `agents`, `settings`. Statistics: `stats`, `errors`, `fallback`. Analytics: `stats`, `outcomes`. Sessions and queue: `slots`, `session`, `fallback`. Settings: `settings`. AI Advisor, the proposals list: `proposals`. The map is in `scripts/ai/web/public/live-map.js`.
+
+**What a refresh does.** It changes cells, rows and chart data in place. It does not rebuild the page, the filter bar or a form, so the filters, the period and grouping, the scroll position and the focus stay. On Settings a field that you changed keeps your value and shows "Changed elsewhere to ..." with a button to take the new value; untouched fields, the source and the lock labels update. A select that you are changing on Agents keeps its choice. Charts are redrawn at most once per 5 seconds and only while the tab is visible. The AI Advisor list does not refresh while an apply, reject, rollback or AI run is in progress; it loads once afterwards. A hidden tab refreshes when it becomes visible again. The model list of OpenCode (`/api/opencode`, `/api/advisor/models`) is never loaded because of an event, only by its own cache or by opening the page. Values that depend on time, such as the age of a session, also refresh every 5 seconds on Sessions and queue.
+
+**The indicator.** The header shows the state in words and the time of the last data update, in local time, in English or Ukrainian:
+
+| State        | Meaning                                                                                        |
+| ------------ | ---------------------------------------------------------------------------------------------- |
+| Connecting   | The stream is being opened.                                                                    |
+| Live         | The stream is open; changes appear as they happen.                                             |
+| Reconnecting | The stream was lost or the server does not answer; the page retries.                           |
+| Polling      | The stream is unavailable but the server answers; the page asks `GET /api/changes` every 10 s. |
+| Offline      | The browser is offline, or the panel announced that it stops (`shutdown`).                     |
+
+**Reconnect and fallback.** After a lost connection the page retries after 1, 2, 5, 10 and then 30 seconds, with a random spread of 20 percent. It sends `Last-Event-ID`, and on the new `hello` compares the counters of every topic with the ones it knew and refreshes only the topics that changed; another instance (the panel was restarted) refreshes everything. After 3 failed attempts, or when the browser or a proxy does not deliver the body as a stream, the page polls `GET /api/changes` and refreshes the topics whose counter changed, while the stream is still retried in the background. If the panel was restarted, its token changed: the page reads the new token from the `index.html` that the panel serves and continues without a reload. A tab that has been hidden for more than 60 seconds closes the stream and opens it again when it is shown. A stream without any data (not even a heartbeat) for 45 seconds is closed and reopened. The connection is closed when the page is closed (`pagehide`).
+
+**Limits.** At most 8 streams are open at once; the ninth gets `429`. Events of one topic are at least 500 ms apart and the topics of one moment are merged into one event. The server watches the folders with `fs.watch`, waits 200 ms for a burst of writes, and also compares the size and the time of the files every 5 seconds, because `fs.watch` is not reliable on every system (WSL, network drives) and misses some atomic renames. The watchers start with the first page and stop 30 seconds after the last one is closed; closing the panel (`web stop`) sends `shutdown`, ends the streams and releases the watchers and the timers. An event never starts an AI request or an `opencode` process.
+
+**Protection.** The stream needs the same checks as the other requests and more: the header `X-AAM-Token` with the token of the run, the `Host` check, the `Sec-Fetch-Site` rule and the `Origin` check. A request without the token, with a wrong token, with a foreign `Host`, from another site, or with a `token` in the query string answers `403` and opens no stream. The token is never accepted in the URL: an address is written to the history, to logs and to the `Referer` of other requests, and a header is not. `EventSource` cannot set a header, so the page reads the stream with `fetch`.
+
 ## Threat model
 
 The panel is a single-user local tool. The token and the checks of the `Host` and `Origin` headers protect against other web pages that your browser opens and against DNS rebinding. They do not protect against another operating-system account on the same computer: the token is embedded in the page that the panel serves on the loopback address, so a local user who can reach that address can read it and write settings. Use the panel only on a computer whose accounts you trust, and do not forward its port.
@@ -100,6 +141,7 @@ Starting is guarded by the lock `.opencode/runtime/web.start.lock`: two `web sta
 - `stats clear` and `slots clear` need the body field `confirm: "yes"`; the interface asks twice.
 - No telemetry and no outbound request, except to the local OpenCode CLI that the manager already uses. The AI Advisor calls a model through that CLI only when you click, and only with the aggregated payload of [advisor.md](advisor.md).
 - Applying and rolling back an advisor proposal need `confirm: "yes"` in the body as well, and the interface asks first.
+- The live stream `GET /api/events` is read-only and needs the header `X-AAM-Token` as well; a token in the URL is refused with 403 (see [Live updates](#live-updates)).
 
 More: [security.md](security.md).
 
@@ -107,10 +149,12 @@ More: [security.md](security.md).
 
 All answers are JSON, with the prefix `/api`.
 
-| Method | Path                                                                                                                                                                                                                                                                                   |
-| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `health`, `features`, `overview`, `opencode`, `agents`, `profiles`, `stats`, `stats/export`, `slots`, `settings`, `analytics`, `advisor/status`, `advisor/models`, `advisor/recommendations`, `advisor/proposals`, `advisor/proposals/<id>`, `advisor/proposals/<id>/preview`          |
-| POST   | `agents/assign`, `profiles/use`, `providers/set`, `settings/set`, `settings/reset`, `stats/clear`, `slots/clear`, `advisor/simulate`, `advisor/run`, `advisor/propose`, `advisor/proposals/<id>/apply`, `advisor/proposals/<id>/reject`, `advisor/proposals/<id>/rollback`, `shutdown` |
+| Method | Path                                                                                                                                                                                                                                                                                     |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `health`, `features`, `changes`, `overview`, `opencode`, `agents`, `profiles`, `stats`, `stats/export`, `slots`, `settings`, `analytics`, `advisor/status`, `advisor/models`, `advisor/recommendations`, `advisor/proposals`, `advisor/proposals/<id>`, `advisor/proposals/<id>/preview` |
+| POST   | `agents/assign`, `profiles/use`, `providers/set`, `settings/set`, `settings/reset`, `stats/clear`, `slots/clear`, `advisor/simulate`, `advisor/run`, `advisor/propose`, `advisor/proposals/<id>/apply`, `advisor/proposals/<id>/reject`, `advisor/proposals/<id>/rollback`, `shutdown`   |
+
+`GET /api/events` is the live stream ([Live updates](#live-updates)); it is not a JSON endpoint. `GET /api/changes` answers `{ ok, instance, seq, topics: { <topic>: <counter> }, at }`, built from the counters of the stream hub or from a size and time comparison of the files; it reads no data file and starts no process. Like the other GET endpoints it needs no token, because it returns only counters and the instance id: no record, path, setting or secret.
 
 A value that is not available is returned as `{ "available": false, "reason": "..." }` and shown as such. The panel has no sample data.
 
@@ -132,7 +176,7 @@ Only one Analyze or Recommend runs at a time. The status follows the code in `sc
 
 ## Files
 
-The code is in `scripts/ai/lib/web/{server,api,ports,runtime,open}.mjs` and `scripts/ai/lib/cli/web.mjs`. The static files are in `scripts/ai/web/public/`: `index.html`, `app.js`, `styles.css`, `i18n/en.json`, `i18n/uk.json` and `vendor/chart.umd.js` with its licence (Chart.js, see `vendor/THIRD-PARTY.md`). See [license.md](license.md) for the licence of the vendored chart library.
+The code is in `scripts/ai/lib/web/{server,api,events,ports,runtime,open}.mjs` and `scripts/ai/lib/cli/web.mjs`. The static files are in `scripts/ai/web/public/`: `index.html`, `app.js`, `events.js`, `live.js`, `live-map.js`, `morph.js`, `styles.css`, `i18n/en.json`, `i18n/uk.json` and `vendor/chart.umd.js` with its licence (Chart.js, see `vendor/THIRD-PARTY.md`). See [license.md](license.md) for the licence of the vendored chart library.
 
 ## Troubleshooting
 

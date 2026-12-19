@@ -6,7 +6,7 @@ ai-agent-manager це інструмент для [OpenCode](https://opencode.ai
 
 Менеджер не залежить від вендора. Провайдери, моделі, профілі й ролі це файли даних. GPT і Claude лише поточні початкові записи. Джерело доступних провайдерів, моделей і їхніх метаданих це OpenCode. Менеджер нічого з цього не вигадує й не веде обліку вартості чи підписок.
 
-Реліз: 0.2.3. Ліцензія: [MIT](LICENSE), copyright (c) 2026 anatoliWeb. Ліцензії третіх сторін: [docs/uk/license.md](docs/uk/license.md).
+Реліз: 0.2.4. Ліцензія: [MIT](LICENSE), copyright (c) 2026 anatoliWeb. Ліцензії третіх сторін: [docs/uk/license.md](docs/uk/license.md).
 
 ## Швидкий старт
 
@@ -72,7 +72,7 @@ node scripts/ai/ai-agent.mjs run
 
 ## Профілі
 
-Профіль відображає кожну роль на псевдонім моделі й перелічує дозволених провайдерів та правило перемикання. Вбудовані профілі: `hybrid` (типово), `gpt-only`, `claude-only`, `economy`, `quality`. Вони лежать у `.opencode/profiles/`. Змінити профіль: `ai-agent use <профіль>`. Який профіль підходить до яких провайдерів: [docs/uk/models-and-profiles.md](docs/uk/models-and-profiles.md).
+Профіль відображає кожну роль на псевдонім моделі й перелічує дозволених провайдерів та правило перемикання. Вбудовані профілі: `hybrid` (типово), `gpt-only`, `claude-only`, `economy`, `quality`. Вони лежать у `.opencode/profiles/`. Змінити профіль: `ai-agent use <профіль>`. Типовий профіль `hybrid` використовує три рівні моделей: strong лише для архітектури, аудиту безпеки й незалежного рев'ю; standard для координації, планування й реалізації; economy для досліджень, тестів, конфігурації, документів і Git. Запасний перехід спершу пробує сусідній псевдонім того самого провайдера й рівня, потім іншого провайдера на тому самому рівні, потім нижчий рівень і ніколи сильніший. Сильніша модель береться лише на вимогу (`ai-agent run --escalate РОЛЬ`); координатор лише рекомендує її, а ви підтверджуєте. Статистики використання, яка порівнює моделі, поки немає, тож економії ніхто не обіцяє; аналітика й AI Advisor уточнять рівні, коли набереться достатньо вирішених задач. Рівні, таблиці ролей і порядок запасних варіантів, а також який профіль підходить до яких провайдерів: [docs/uk/models-and-profiles.md](docs/uk/models-and-profiles.md).
 
 ## Шари налаштувань
 
@@ -127,7 +127,7 @@ node scripts/ai/ai-agent.mjs web status
 node scripts/ai/ai-agent.mjs web stop
 ```
 
-Панель слухає лише loopback-адресу (типовий порт 8095; коли він зайнятий, береться наступний вільний). Кожен запис потребує токена запуску, і жоден ендпоінт не повертає секретів, промптів чи вмісту файлів. npm-залежностей немає; бібліотека графіків постачається з повідомленням про ліцензію. Докладно: [docs/uk/web-panel.md](docs/uk/web-panel.md).
+Панель слухає лише loopback-адресу (типовий порт 8095; коли він зайнятий, береться наступний вільний). Кожен запис потребує токена запуску, і жоден ендпоінт не повертає секретів, промптів чи вмісту файлів. npm-залежностей немає; бібліотека графіків постачається з повідомленням про ліцензію. Сторінки оновлюються наживо через Server-Sent Events (показники, рядки й графіки оновлюються на місці, фільтри та незбережені налаштування зберігаються, є резервне опитування та індикатор з'єднання). Докладно: [docs/uk/web-panel.md](docs/uk/web-panel.md).
 
 ## Підключення до проєкту
 
@@ -145,15 +145,15 @@ node scripts/ai/ai-agent.mjs web stop
 
 ```powershell
 git submodule add https://github.com/anatoliWeb/ai-agent-manager.git tools/ai-agent-manager
-git -C tools/ai-agent-manager checkout --detach v0.2.3
-node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.3 --dry-run
-node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.3
+git -C tools/ai-agent-manager checkout --detach v0.2.4
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.4 --dry-run
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.4
 node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . doctor
 node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . validate
 node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . git status
 ```
 
-Замість `v0.2.3` і `0.2.3` підставте тег релізу, який встановлюєте. Якщо в господаря є `package.json`, встановлювач додає скрипти `ai-agent` (`node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root .`) і `ai:prepare`; запускайте їх своїм менеджером пакетів, наприклад `npm run ai-agent -- doctor` або `pnpm ai-agent doctor`. Без `package.json` він пропускає скрипти й ніколи не створює цей файл.
+Замість `v0.2.4` і `0.2.4` підставте тег релізу, який встановлюєте. Якщо в господаря є `package.json`, встановлювач додає скрипти `ai-agent` (`node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root .`) і `ai:prepare`; запускайте їх своїм менеджером пакетів, наприклад `npm run ai-agent -- doctor` або `pnpm ai-agent doctor`. Без `package.json` він пропускає скрипти й ніколи не створює цей файл.
 
 Господар, що вже працює в режимі `pinned` або `vendored`, переходить на режим субмодуля командою `install --from tools/ai-agent-manager --version <x.y.z> --git-mode submodule`: спершу пробний запуск, потім `--yes` (вона робить резервну копію, видаляє копії рушія, нічого не комітить, а `install --rollback` її скасовує). Докладно: [docs/uk/git-integration.md](docs/uk/git-integration.md#міграція-господаря-pinned-або-vendored).
 

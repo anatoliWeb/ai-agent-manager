@@ -4,6 +4,7 @@ node_modules/
 .opencode/runtime/
 .opencode/local.json
 .opencode/opencode.jsonc
+/opencode.jsonc
 .opencode/node_modules/
 .opencode/package.json
 .opencode/package-lock.json

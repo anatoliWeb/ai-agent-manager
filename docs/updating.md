@@ -100,6 +100,15 @@ In v0.1.0 statistics were collected only with `AI_STATS=1`. In v0.2.0 they are c
 
 Existing records stay until the retention period ends or `stats clear --yes`. What is recorded and what is never recorded: [statistics.md](statistics.md).
 
+## Model levels of v0.2.4
+
+v0.2.4 rebalances the seed model levels: `.opencode/config/models.json` (`gpt-economy` is now `gpt-5.6-luna`, and the new alias `gpt-mini` is `gpt-5.4-mini`), the five profiles in `.opencode/profiles/` and the role file `orchestrator.md` (the section "Model level and escalation"). The new assignments are in [models-and-profiles.md](models-and-profiles.md#matrix-role-x-profile). These are seed files, so:
+
+- A seed file that you did not change is updated by `install --from`, and the roles of your host change their models with it. Read the table before you update if you rely on a model of a role.
+- A seed file that you changed is kept as it is. You then keep your own levels, but you do not get the new aliases (for example `gpt-mini`, which the new profiles name) until you merge them; a profile that names an alias that your `models.json` lacks fails `ai-agent validate`. Compare with `git diff --no-index` against the files of this release and merge by hand.
+- To keep your own assignment whatever the seeds do, copy the profile to a new name (for example `.opencode/profiles/my-hybrid.json` with the field `id` equal to the file name) and run `ai-agent use my-hybrid`; the update never touches a file with a name of its own. A single role is kept with `ai-agent assign <role> <alias>` (stored in `.opencode/local.json`, which an update never changes).
+- `AI_MAX_AGENTS` is not changed (5 by default).
+
 ## Conflicts
 
 - Engine files changed by the project are not overwritten. They are listed as conflicts and the command exits with 1.

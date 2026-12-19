@@ -6,7 +6,7 @@ English: [../README.md](../README.md) (індекс документації а�
 
 Це інструмент розробки. Він не додає AI до вашого продукту і не змінює поведінку застосунків.
 
-**Версія релізу:** `0.2.3` (`package.json`, `ai-agent version`). **Версія формату конфігурації:** `1.1.0` (поле `standardVersion` у `.opencode/config/defaults.json`; `ai-agent doctor` друкує її). Це дві різні версії.
+**Версія релізу:** `0.2.4` (`package.json`, `ai-agent version`). **Версія формату конфігурації:** `1.1.0` (поле `standardVersion` у `.opencode/config/defaults.json`; `ai-agent doctor` друкує її). Це дві різні версії.
 **Версія OpenCode:** перевірено на `1.18.3`. Протестований діапазон: `1.x` до `1.18` (`openCode.testedMajor`, `openCode.testedMinorMax` у `defaults.json`). Новіша мінорна версія дає попередження, інша основна версія блокує запис конфігурації (див. [commands.md](commands.md)).
 
 ## Що це і навіщо

@@ -201,11 +201,12 @@ Side effect of `enabled_providers`: while the generated files exist, the plain `
 For every role the router builds a chain of aliases (`candidateChain`) and takes the first whose provider and model are available:
 
 1. The main alias of the profile (or the alias from `escalation` if the role is in `--escalate`).
-2. The same tier at another allowed provider (if `fallback.crossProvider`).
-3. Lower tiers of the same provider (if `fallback.downgrade`).
-4. Lower tiers of other allowed providers (if both flags).
+2. Sibling aliases of the same provider and the same tier, in the order of `models.json` (in the seed file these are `gpt-economy` and `gpt-mini`).
+3. The same tier at another allowed provider (if `fallback.crossProvider`).
+4. Lower tiers of the same provider (if `fallback.downgrade`).
+5. Lower tiers of other allowed providers (if both flags).
 
-The chain is cut to `allowedProviders` of the profile. An example for `gpt-strong` in `hybrid`: `gpt-strong`, `claude-strong`, `gpt-standard`, `gpt-economy`, `claude-standard`, `claude-economy`. If a provider is switched off by settings, is open or has already failed in this task, its candidates are skipped. A model marked unavailable (the error `model_unavailable`, valid for 1 hour) is skipped too; after that the other candidates of the same provider move to the front of the queue, so a lower tier of the same provider is tried first and another provider after it. If no candidate fits, the role has status `paused`.
+A stronger tier is never taken. The table of chains and the reason for the order: [models-and-profiles.md](models-and-profiles.md#fallback-order). The chain is cut to `allowedProviders` of the profile. An example for `gpt-strong` in `hybrid`: `gpt-strong`, `claude-strong`, `gpt-standard`, `gpt-economy`, `claude-standard`, `claude-economy`. If a provider is switched off by settings, is open or has already failed in this task, its candidates are skipped. A model marked unavailable (the error `model_unavailable`, valid for 1 hour) is skipped too; after that the other candidates of the same provider move to the front of the queue, so a lower tier of the same provider is tried first and another provider after it. If no candidate fits, the role has status `paused`.
 
 The router function can skip models that are not in the list of `opencode models`, but the CLI commands do not pass this list into the choice of roles. A missing model is shown by `ai-agent models --check` and `ai-agent doctor`; they only report and do not change assignments.
 

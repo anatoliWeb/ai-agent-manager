@@ -2,6 +2,29 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.4] - 2026-12-19
+
+### Changed
+
+- The seed model levels and the five profiles were rebalanced. The rule: the strong level only for architecture, security audit and independent review; the standard level for coordination, planning and implementation; the economy level for research, tests, configuration, documents and Git. In `hybrid` the strong roles are `architect`, `security` and `reviewer`, the standard roles are `orchestrator`, `planner`, `developer`, `frontend` and `backend`, and the economy roles are `researcher`, `qa`, `devops`, `documentation`, `openspec-manager` and `git-manager`. Roles per level (strong / standard / economy), before and after: `hybrid` 5/7/2 -> 3/5/6, `economy` 0/4/10 -> 0/4/10, `quality` 12/2/0 -> 6/6/2, `gpt-only` 5/7/2 -> 3/5/6, `claude-only` 5/7/2 -> 3/5/6. The role tables of all profiles are in [docs/models-and-profiles.md](docs/models-and-profiles.md).
+- The alias `gpt-economy` now points to `gpt-5.6-luna` (before: `gpt-5.4-mini`). The model ids were checked with `opencode models` on 2026-12-19: `openai/gpt-5.6-luna`, `openai/gpt-5.4-mini`, `openai/gpt-6.1-terra`, `openai/gpt-6.3-astra`, `anthropic/claude-haiku-5-5`, `anthropic/claude-sonnet-5-5`, `anthropic/claude-opus-5-5`.
+- The `escalation` blocks of the profiles `hybrid`, `economy`, `gpt-only` and `claude-only` are new or extended (in v0.2.3 only `economy` had one); an escalation always points to a stronger level than the role has and is used only on request (`ai-agent run --escalate ROLE`). `quality` has none.
+- The fallback chain (`candidateChain`) tries a sibling alias of the same provider and the same level first, then the other provider at the same level, then a lower level, and never a stronger one. A downgrade step takes the first alias of the lower level, so `gpt-mini` is reached only from the economy level.
+- `AI_MAX_AGENTS` stays at 5. The role file of the orchestrator tells it to use only as many agents as the work needs.
+- Seed files that you changed are kept on update, and unmodified ones change; see [docs/updating.md](docs/updating.md#model-levels-of-v024).
+
+### Added
+
+- Live updates of the web panel through Server-Sent Events on the existing local server (no WebSocket, no second server, no new dependency). `GET /api/events` is protected by the panel token in the header `X-AAM-Token` plus the `Host`, `Origin` and `Sec-Fetch-Site` checks; a credential in the URL is refused with 403. It streams the events `hello`, `invalidate` (topics `agents`, `slots`, `stats`, `outcomes`, `errors`, `fallback`, `settings`, `proposals`, `session`), `resync` and `shutdown`, with a heartbeat every 15 seconds, event ids and a ring buffer of 200 events for `Last-Event-ID`. A small hub watches the runtime files that the plugin, the supervisor and the commands already write (OpenCode events reach the panel only through those files) with debounce, coalescing and a stat check every 5 seconds. `GET /api/changes` returns the topic counters for the polling fallback. The pages Dashboard, Agents, Profiles, Statistics, Analytics, Settings, Sessions and Queue and the proposals list of the AI Advisor refresh their indicators, rows and chart data in place; filters, scroll position, focus and unsaved settings are kept, charts are redrawn at most once every 5 seconds, and an event never starts a model request or `opencode models`. The header shows the connection state (Live, Reconnecting, Polling, Offline) and the time of the last update, in English and Ukrainian. The HTTP API of v0.2.3 is unchanged. See [docs/web-panel.md](docs/web-panel.md#live-updates).
+- The alias `gpt-mini` (`gpt-5.4-mini`, economy level) for the roles that need the lightest GPT model (`git-manager` in the GPT profiles).
+- The section "Model level and escalation" in `.opencode/agents/orchestrator.md`: the coordinator never switches a model and never moves a role up silently; it recommends a stronger model with the role, a short reason and the command `npm run ai-agent -- run --escalate <role>`, and the user confirms.
+- The tests `tests/ai/profiles-tiers.test.mjs`: the levels of the five profiles, the strong level only where the rule allows it, no step up in a fallback chain, escalation only to a stronger level, the independent review of the two-provider profiles and the sibling rule.
+
+### Notes
+
+- There are no usage statistics yet that compare the models (the analytics print "Not enough data"), so no saving is claimed anywhere. The recommendations of the analytics and of the AI Advisor will refine the levels once there are enough decided tasks.
+- OpenCode lists a price per million tokens for the Claude models (Haiku 5.5 0.1 input / 0.5 output, Sonnet 5.5 2 / 10, Opus 5.5 4 / 20); the order of the Claude levels follows it. OpenCode lists no price for the GPT models (login by OAuth), so their levels are a choice of the seed files. The manager records no cost.
+
 ## [0.2.3] - 2026-12-18
 
 ### Added
@@ -139,6 +162,7 @@ First standalone release. The code was extracted from a private project and has 
 - Not verified: native Linux and macOS, the interactive TUI, real paid provider requests.
 - Known limitations are listed in [README.md](README.md#limitations).
 
+[0.2.4]: https://github.com/anatoliWeb/ai-agent-manager/releases/tag/v0.2.4
 [0.2.3]: https://github.com/anatoliWeb/ai-agent-manager/releases/tag/v0.2.3
 [0.2.2]: https://github.com/anatoliWeb/ai-agent-manager/releases/tag/v0.2.2
 [0.2.1]: https://github.com/anatoliWeb/ai-agent-manager/releases/tag/v0.2.1

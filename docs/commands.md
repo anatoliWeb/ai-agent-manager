@@ -54,7 +54,7 @@ providers:
   gpt (openai): closed, enabled
   claude (anthropic): open, cooldown 1h00m, last auth, enabled
 roles:
-  orchestrator  openai/gpt-6.3-astra  high  gpt-strong
+  orchestrator  openai/gpt-6.1-terra  medium  gpt-standard
   ...
 unavailable models: none
 last switch: 2026-12-18T12:00:00.000Z hybrid -> gpt-only (claude: open (auth))
@@ -361,18 +361,18 @@ node scripts/ai/ai-agent.mjs run --interactive
 
 The mode comes from `AI_AGENT_MODE` (`lite` by default); flags override it for one call.
 
-| Option                        | Effect                                                                                                                                                                  |
-| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--role <id>`                 | active role (default `orchestrator`)                                                                                                                                    |
-| `--escalate <role[,role]>`    | raised aliases from the `escalation` of the profile for the listed roles (works in both modes)                                                                          |
-| `--session <id>`              | continue an existing OpenCode session (`-s <id>` in `lite`, session id in `supervised`)                                                                                 |
-| `--supervised`                | force a supervised run (a prompt is needed)                                                                                                                             |
-| `--headless`                  | synonym of `--supervised`                                                                                                                                               |
-| `--interactive`               | force `lite`, even if `AI_AGENT_MODE=supervised`; together with `--supervised`/`--headless` it is a usage error (exit code 2)                                           |
-| `--prompt-file <file>`        | prompt from a file; needs supervised (otherwise exit code 2); not together with words after `--`                                                                        |
-| `--stall-seconds N`           | seconds without events after which the model is treated as stalled (default `openCode.stallSeconds`, 300; while a tool runs, `openCode.toolStallSeconds` applies, 1800) |
-| `--task <id>`, `--cycle <id>` | identifiers of the task and the cycle for the session record (work in supervised)                                                                                       |
-| `-- <words>`                  | prompt (supervised) or arguments for OpenCode (`lite`)                                                                                                                  |
+| Option                        | Effect                                                                                                                                                                                  |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--role <id>`                 | active role (default `orchestrator`)                                                                                                                                                    |
+| `--escalate <role[,role]>`    | raised aliases from the `escalation` of the profile for the listed roles, only on request (works in both modes; [models-and-profiles.md](models-and-profiles.md#escalation-on-request)) |
+| `--session <id>`              | continue an existing OpenCode session (`-s <id>` in `lite`, session id in `supervised`)                                                                                                 |
+| `--supervised`                | force a supervised run (a prompt is needed)                                                                                                                                             |
+| `--headless`                  | synonym of `--supervised`                                                                                                                                                               |
+| `--interactive`               | force `lite`, even if `AI_AGENT_MODE=supervised`; together with `--supervised`/`--headless` it is a usage error (exit code 2)                                                           |
+| `--prompt-file <file>`        | prompt from a file; needs supervised (otherwise exit code 2); not together with words after `--`                                                                                        |
+| `--stall-seconds N`           | seconds without events after which the model is treated as stalled (default `openCode.stallSeconds`, 300; while a tool runs, `openCode.toolStallSeconds` applies, 1800)                 |
+| `--task <id>`, `--cycle <id>` | identifiers of the task and the cycle for the session record (work in supervised)                                                                                                       |
+| `-- <words>`                  | prompt (supervised) or arguments for OpenCode (`lite`)                                                                                                                                  |
 
 Mode `lite`: applies the configuration and starts the TUI `opencode --agent <role>` with the inherited terminal; there is no server and no extra process. The plugin only records failures (see [failover-and-recovery.md](uk/failover-and-recovery.md) (Ukrainian)). If there is no usable provider, it prints a message and returns 3.
 

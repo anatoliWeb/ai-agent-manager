@@ -56,7 +56,7 @@ node scripts/ai/ai-agent.mjs status
   gpt (openai): closed, ввімкнено
   claude (anthropic): open, cooldown ще 1h00m, остання помилка auth, ввімкнено
 ролі:
-  orchestrator  openai/gpt-6.3-astra  high  gpt-strong
+  orchestrator  openai/gpt-6.1-terra  medium  gpt-standard
   ...
 недоступні моделі: немає
 останнє перемикання: 2026-12-18T12:00:00.000Z hybrid -> gpt-only (claude: open (auth))
@@ -363,18 +363,18 @@ node scripts/ai/ai-agent.mjs run --interactive
 
 Режим береться з `AI_AGENT_MODE` (`lite` типово); прапорці перекривають його для одного виклику.
 
-| Опція                         | Дія                                                                                                                                                            |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--role <id>`                 | активна роль (типово `orchestrator`)                                                                                                                           |
-| `--escalate <role[,role]>`    | підвищені псевдоніми з `escalation` профілю для вказаних ролей (діє в обох режимах)                                                                            |
-| `--session <id>`              | продовжити наявну сесію OpenCode (`-s <id>` у `lite`, id сесії в `supervised`)                                                                                 |
-| `--supervised`                | примусово supervised-запуск (потрібен промпт)                                                                                                                  |
-| `--headless`                  | синонім `--supervised`                                                                                                                                         |
-| `--interactive`               | примусово `lite`, навіть якщо `AI_AGENT_MODE=supervised`; разом із `--supervised`/`--headless` це помилка використання (код 2)                                 |
-| `--prompt-file <файл>`        | промпт із файла; потребує supervised (інакше код 2); не разом зі словами після `--`                                                                            |
-| `--stall-seconds N`           | скільки секунд без подій вважати моделлю, що зависла (типово `openCode.stallSeconds`, 300; поки виконується інструмент, діє `openCode.toolStallSeconds`, 1800) |
-| `--task <id>`, `--cycle <id>` | ідентифікатори задачі та циклу для запису сесії (діють у supervised)                                                                                           |
-| `-- <слова>`                  | промпт (supervised) або аргументи для OpenCode (`lite`)                                                                                                        |
+| Опція                         | Дія                                                                                                                                                                        |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--role <id>`                 | активна роль (типово `orchestrator`)                                                                                                                                       |
+| `--escalate <role[,role]>`    | підвищені псевдоніми з `escalation` профілю для вказаних ролей, лише на вимогу (діє в обох режимах; [models-and-profiles.md](models-and-profiles.md#підвищення-на-вимогу)) |
+| `--session <id>`              | продовжити наявну сесію OpenCode (`-s <id>` у `lite`, id сесії в `supervised`)                                                                                             |
+| `--supervised`                | примусово supervised-запуск (потрібен промпт)                                                                                                                              |
+| `--headless`                  | синонім `--supervised`                                                                                                                                                     |
+| `--interactive`               | примусово `lite`, навіть якщо `AI_AGENT_MODE=supervised`; разом із `--supervised`/`--headless` це помилка використання (код 2)                                             |
+| `--prompt-file <файл>`        | промпт із файла; потребує supervised (інакше код 2); не разом зі словами після `--`                                                                                        |
+| `--stall-seconds N`           | скільки секунд без подій вважати моделлю, що зависла (типово `openCode.stallSeconds`, 300; поки виконується інструмент, діє `openCode.toolStallSeconds`, 1800)             |
+| `--task <id>`, `--cycle <id>` | ідентифікатори задачі та циклу для запису сесії (діють у supervised)                                                                                                       |
+| `-- <слова>`                  | промпт (supervised) або аргументи для OpenCode (`lite`)                                                                                                                    |
 
 Режим `lite`: застосовує конфігурацію й запускає TUI `opencode --agent <роль>` із успадкованим терміналом; жодного сервера й додаткового процесу немає. Плагін лише записує збої (див. [failover-and-recovery.md](failover-and-recovery.md)). Якщо немає придатного провайдера, друкує повідомлення і повертає 3.
 

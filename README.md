@@ -6,7 +6,7 @@ ai-agent-manager is a dependency-free Node.js (ESM) tool for [OpenCode](https://
 
 The manager does not depend on a vendor. Providers, models, profiles and roles are data files. GPT and Claude are the current seed entries only. OpenCode is the source of the available providers, models and their metadata. The manager invents none of them and tracks no cost or subscription.
 
-Release: 0.2.3. License: [MIT](LICENSE), copyright (c) 2026 anatoliWeb. Third-party licences: [docs/license.md](docs/license.md).
+Release: 0.2.4. License: [MIT](LICENSE), copyright (c) 2026 anatoliWeb. Third-party licences: [docs/license.md](docs/license.md).
 
 ## Quick Start
 
@@ -72,7 +72,7 @@ Set the mode with `AI_AGENT_MODE` or `"mode"` in `.opencode/local.json`. `ai-age
 
 ## Profiles
 
-A profile maps each role to a model alias and lists the allowed providers and the failover rule. Included profiles: `hybrid` (default), `gpt-only`, `claude-only`, `economy`, `quality`. They live in `.opencode/profiles/`. Switch with `ai-agent use <profile>`. Which profile fits which providers: [docs/models-and-profiles.md](docs/models-and-profiles.md).
+A profile maps each role to a model alias and lists the allowed providers and the failover rule. Included profiles: `hybrid` (default), `gpt-only`, `claude-only`, `economy`, `quality`. They live in `.opencode/profiles/`. Switch with `ai-agent use <profile>`. The default `hybrid` profile uses three model levels: the strong level only for architecture, security audit and independent review; the standard level for coordination, planning and implementation; the economy level for research, tests, configuration, documents and Git. A fallback tries a sibling alias of the same provider and level first, then the other provider at the same level, then a lower level, and never a stronger one. A stronger model is used only on request (`ai-agent run --escalate ROLE`); the coordinator only recommends it and you confirm. There are no usage statistics yet that compare the models, so no saving is claimed; the analytics and the AI Advisor will refine the levels once enough tasks are decided. Levels, role tables and fallback order, and which profile fits which providers: [docs/models-and-profiles.md](docs/models-and-profiles.md).
 
 ## Settings layers
 
@@ -127,7 +127,7 @@ node scripts/ai/ai-agent.mjs web status
 node scripts/ai/ai-agent.mjs web stop
 ```
 
-The panel listens on a loopback address only (default port 8095; the next free port is used when it is busy). Every write needs a token of the run, and no endpoint returns secrets, prompts or file contents. It has no npm dependency; the chart library is shipped with its licence notice. Details: [docs/web-panel.md](docs/web-panel.md).
+The panel listens on a loopback address only (default port 8095; the next free port is used when it is busy). Every write needs a token of the run, and no endpoint returns secrets, prompts or file contents. It has no npm dependency; the chart library is shipped with its licence notice. The pages update live through Server-Sent Events (indicators, rows and charts refresh in place, filters and unsaved settings are kept, a polling fallback and a connection indicator are built in). Details: [docs/web-panel.md](docs/web-panel.md).
 
 ## Connect to a project
 
@@ -145,15 +145,15 @@ By hand, run from the project directory. `--root` selects the host project, `--f
 
 ```powershell
 git submodule add https://github.com/anatoliWeb/ai-agent-manager.git tools/ai-agent-manager
-git -C tools/ai-agent-manager checkout --detach v0.2.3
-node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.3 --dry-run
-node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.3
+git -C tools/ai-agent-manager checkout --detach v0.2.4
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.4 --dry-run
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.4
 node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . doctor
 node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . validate
 node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . git status
 ```
 
-Use the tag of the release you install in place of `v0.2.3` and `0.2.3`. When the host has a `package.json`, the installer adds the scripts `ai-agent` (`node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root .`) and `ai:prepare`; run them with your package manager, for example `npm run ai-agent -- doctor` or `pnpm ai-agent doctor`. Without a `package.json` it skips the scripts and never creates the file.
+Use the tag of the release you install in place of `v0.2.4` and `0.2.4`. When the host has a `package.json`, the installer adds the scripts `ai-agent` (`node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root .`) and `ai:prepare`; run them with your package manager, for example `npm run ai-agent -- doctor` or `pnpm ai-agent doctor`. Without a `package.json` it skips the scripts and never creates the file.
 
 A host that already runs in `pinned` or `vendored` mode moves to the submodule mode with `install --from tools/ai-agent-manager --version <x.y.z> --git-mode submodule`: a dry run first, then `--yes` (it backs up and removes the engine copies, never commits, and `install --rollback` undoes it). Details: [docs/git-integration.md](docs/git-integration.md#migration-of-a-pinned-or-vendored-host).
 
