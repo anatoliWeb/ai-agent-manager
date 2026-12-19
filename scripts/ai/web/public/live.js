@@ -19,11 +19,114 @@ export function indicatorText(mode, updatedAt, { t, language }) {
   };
 }
 
+export const ICON_MODES = ["unknown", "connecting", "live", "reconnecting", "polling", "offline"];
+
+const RING = { cx: 8, cy: 8, r: 5.5, fill: "none", stroke: "currentColor", "stroke-width": 2 };
+const ICONS = {
+  unknown: {
+    tone: "unknown",
+    shape: "dotted-ring",
+    parts: [
+      ["circle", { ...RING, "stroke-dasharray": "0.1 3.1", "stroke-linecap": "round" }],
+      ["line", { x1: 5.5, y1: 8, x2: 10.5, y2: 8, stroke: "currentColor", "stroke-width": 2 }],
+    ],
+  },
+  connecting: { tone: "warn", shape: "ring", parts: [["circle", RING]] },
+  live: {
+    tone: "ok",
+    shape: "disc",
+    parts: [["circle", { cx: 8, cy: 8, r: 6, fill: "currentColor" }]],
+  },
+  reconnecting: {
+    tone: "warn",
+    shape: "dashed-ring",
+    parts: [["circle", { ...RING, "stroke-dasharray": "3 2.3" }]],
+  },
+  polling: {
+    tone: "warn",
+    shape: "ring-dot",
+    parts: [
+      ["circle", RING],
+      ["circle", { cx: 8, cy: 8, r: 2, fill: "currentColor" }],
+    ],
+  },
+  offline: {
+    tone: "bad",
+    shape: "ring-cross",
+    parts: [
+      ["circle", RING],
+      ["line", { x1: 5.6, y1: 5.6, x2: 10.4, y2: 10.4, stroke: "currentColor", "stroke-width": 2 }],
+      ["line", { x1: 10.4, y1: 5.6, x2: 5.6, y2: 10.4, stroke: "currentColor", "stroke-width": 2 }],
+    ],
+  },
+};
+
+export function iconSpec(mode) {
+  const spec = ICONS[mode] ?? ICONS.unknown;
+  return { mode: ICONS[mode] ? mode : "unknown", ...spec };
+}
+
+export function drawIcon(svg, mode) {
+  const spec = iconSpec(mode);
+  const doc = svg.ownerDocument;
+  svg.setAttribute("class", `live-icon live-icon--${spec.tone}`);
+  svg.setAttribute("data-shape", spec.shape);
+  svg.replaceChildren(
+    ...spec.parts.map(([tag, attributes]) => {
+      const node = doc.createElementNS("http://www.w3.org/2000/svg", tag);
+      for (const [name, value] of Object.entries(attributes))
+        node.setAttribute(name, String(value));
+      return node;
+    }),
+  );
+  return spec;
+}
+
+export function latencyText(ms, t) {
+  return typeof ms === "number" ? t("live.latency", { ms }) : "-";
+}
+
+export function popoverContent(snapshot, { t, language }) {
+  const clock = (value) => (typeof value === "number" ? formatClock(value, language) : "-");
+  const transport = snapshot.transport ? t(`live.transport.${snapshot.transport}`) : "-";
+  return {
+    title: t("live.pop.title"),
+    rows: [
+      [t("live.pop.state"), t(`live.state.${snapshot.mode}`)],
+      [t("live.pop.transport"), transport],
+      [t("live.pop.latency"), latencyText(snapshot.latencyMs, t)],
+      [t("live.pop.heartbeat"), clock(snapshot.lastHeartbeat)],
+      [t("live.pop.updated"), clock(snapshot.updatedAt)],
+      [t("live.pop.version"), snapshot.version ?? "-"],
+    ],
+    note: t("live.pop.note"),
+  };
+}
+
+export function popoverReducer(state, event) {
+  switch (event) {
+    case "enter":
+    case "focus":
+      return { ...state, open: true };
+    case "leave":
+      return state.pinned ? state : { open: false, pinned: false };
+    case "click":
+      return state.pinned ? { open: false, pinned: false } : { open: true, pinned: true };
+    case "blur":
+    case "escape":
+    case "outside":
+      return { open: false, pinned: false };
+    default:
+      return state;
+  }
+}
+
 export function createLive(env) {
   const { fetchImpl, token, refreshToken, document: doc, now = () => Date.now() } = env;
   const bus = createBus();
   const listeners = new Set();
   let updatedAt = null;
+  let started = false;
 
   const publish = () => {
     for (const listener of [...listeners]) listener();
@@ -35,6 +138,8 @@ export function createLive(env) {
     bus,
     now,
     onState: publish,
+    onUpdate: publish,
+    isVisible: () => doc.visibilityState !== "hidden",
     ...env.client,
   });
 
@@ -88,14 +193,29 @@ export function createLive(env) {
     client,
     watch,
     touch,
-    start: () => client.start(),
+    start() {
+      started = true;
+      client.start();
+      publish();
+    },
+    measure: (options) => client.measure(options),
+    snapshot() {
+      return {
+        mode: started ? client.mode : "unknown",
+        transport: client.transport,
+        latencyMs: client.mode === "live" || client.mode === "polling" ? client.latencyMs : null,
+        lastHeartbeat: client.lastHeartbeat,
+        updatedAt,
+        version: client.version,
+      };
+    },
     stop: () => client.stop(),
     onChange(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     get mode() {
-      return client.mode;
+      return started ? client.mode : "unknown";
     },
     get updatedAt() {
       return updatedAt;

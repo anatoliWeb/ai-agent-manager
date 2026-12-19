@@ -124,6 +124,29 @@ For the statistics file the server reads only the newly appended bytes (at most 
 
 **Protection.** The stream needs the same checks as the other requests and more: the header `X-AAM-Token` with the token of the run, the `Host` check, the `Sec-Fetch-Site` rule and the `Origin` check. A request without the token, with a wrong token, with a foreign `Host`, from another site, or with a `token` in the query string answers `403` and opens no stream. The token is never accepted in the URL: an address is written to the history, to logs and to the `Referer` of other requests, and a header is not. `EventSource` cannot set a header, so the page reads the stream with `fetch`.
 
+## Connection indicator
+
+The header has one control next to the language switch: an icon, the state in words, the latency of the local server and, on a wide screen, the time of the last data update. The icon differs by shape as well as by colour, so colour is never the only signal. On a narrow screen the word is kept for screen readers and the control shows the icon and the latency.
+
+| Icon                    | State        | Colour | Meaning                                                                                |
+| ----------------------- | ------------ | ------ | -------------------------------------------------------------------------------------- |
+| Solid disc              | Live         | green  | The SSE stream is open.                                                                |
+| Open ring               | Connecting   | yellow | The stream is being opened.                                                            |
+| Dashed ring             | Reconnecting | yellow | The stream was lost or the server does not answer; the page retries.                   |
+| Ring with a dot         | Polling      | yellow | The stream is unavailable but the server answers; `GET /api/changes` every 10 seconds. |
+| Ring with a cross       | Offline      | red    | The browser is offline, or the panel announced that it stops.                          |
+| Dotted ring with a dash | Unknown      | grey   | Before the first result, right after the page opens.                                   |
+
+**Latency** is the round trip, in milliseconds, of a light local request to `GET /api/health` (no token, no file read, no process), measured with `performance.now()` around the request. It is measured once when the stream connects, then at most every 30 seconds while the tab is visible (on the timer that already watches the stream, no new timer), and once when the popover opens if the last value is older than 5 seconds. In the Polling state the time of the `/api/changes` request itself is used and no extra request is made. Only one such request is in flight at a time, and there is only one SSE connection. The value is never derived from the heartbeat or from the arrival time of events. It shows "-" when it is unknown or when the request failed, and a failed or successful health request never changes the connection state.
+
+**Popover.** Hover, focus or click on the control opens one small popover (click pins it; Escape, a click outside or leaving the control closes it). It shows the connection state, the transport (SSE, Polling or "-"), the latency, the time of the last heartbeat (the `: ping` comment or any event), the time of the last successful data refresh and the AI Agent Manager version.
+
+**What it does not mean.** It shows the state of the local panel server only. It does not show whether Claude, GPT or any other provider is available; the provider state is on the Dashboard.
+
+**Sleep and wake.** The timers that watch the stream and the polling notice a gap: a tick that arrives later than 2.5 times its interval. The events `online` and `pageshow` (a page restored from the back/forward cache) and a tab shown again after more than 40 seconds without any data do the same: the stale stream is aborted, a new one is opened, the counters of the topics are compared (only what changed is refreshed) and the latency is measured again. A restarted panel (new instance and token) is taken up without a reload. This was tested with a fake clock and with a clock jump in a real browser; a real suspend of the computer was not tested.
+
+The logo (a coordinator node and four sub-agent nodes, blue and green) is `scripts/ai/web/public/favicon.svg`, with `favicon.ico` (16, 32 and 48 px, made by `node scripts/make-favicon.mjs` without a dependency). The same artwork is `docs/assets/logo.svg` for the README files and is shown in the header. Both favicon files are served without a token.
+
 ## Threat model
 
 The panel is a single-user local tool. The token and the checks of the `Host` and `Origin` headers protect against other web pages that your browser opens and against DNS rebinding. They do not protect against another operating-system account on the same computer: the token is embedded in the page that the panel serves on the loopback address, so a local user who can reach that address can read it and write settings. Use the panel only on a computer whose accounts you trust, and do not forward its port.
@@ -176,7 +199,7 @@ Only one Analyze or Recommend runs at a time. The status follows the code in `sc
 
 ## Files
 
-The code is in `scripts/ai/lib/web/{server,api,events,ports,runtime,open}.mjs` and `scripts/ai/lib/cli/web.mjs`. The static files are in `scripts/ai/web/public/`: `index.html`, `app.js`, `events.js`, `live.js`, `live-map.js`, `morph.js`, `styles.css`, `i18n/en.json`, `i18n/uk.json` and `vendor/chart.umd.js` with its licence (Chart.js, see `vendor/THIRD-PARTY.md`). See [license.md](license.md) for the licence of the vendored chart library.
+The code is in `scripts/ai/lib/web/{server,api,events,ports,runtime,open}.mjs` and `scripts/ai/lib/cli/web.mjs`. The static files are in `scripts/ai/web/public/`: `index.html`, `favicon.svg`, `favicon.ico`, `app.js`, `events.js`, `live.js`, `live-map.js`, `morph.js`, `styles.css`, `i18n/en.json`, `i18n/uk.json` and `vendor/chart.umd.js` with its licence (Chart.js, see `vendor/THIRD-PARTY.md`). See [license.md](license.md) for the licence of the vendored chart library.
 
 ## Troubleshooting
 

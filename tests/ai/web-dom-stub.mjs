@@ -228,6 +228,7 @@ export function installDom() {
     documentElement: { lang: "en" },
     listeners: new Map(),
     createElement: (tag) => (tag === "select" ? new Select(tag) : new Element(tag)),
+    createElementNS: (_namespace, tag) => new Element(tag),
     createTextNode: (text) => new Text(String(text)),
     querySelector: () => null,
     addEventListener(type, handler) {

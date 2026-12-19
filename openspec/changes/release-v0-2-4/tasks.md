@@ -20,6 +20,14 @@
 - [x] 3.5 No AI request and no `opencode models` per event; HTTP API unchanged.
 - [x] 3.6 Tests and a check in a real browser.
 
+## 3b. Connection indicator and logo (local build, not yet published)
+
+- [x] 3b.1 Header icon with five states, latency in ms and a popover (state, transport, latency, last heartbeat, last update, version).
+- [x] 3b.2 Latency from a light local request, never from the heartbeat interval; no extra stream, timer or duplicate request.
+- [x] 3b.3 Recovery after stop, restart, lost connection, SSE to polling to SSE, sleep and wake.
+- [x] 3b.4 SVG logo, favicon.svg, favicon.ico, header logo, both READMEs; light and dark theme.
+- [x] 3b.5 Tests, real browser check, documentation EN/UK.
+
 ## 4. Release
 
 - [x] 4.1 Tests, lint, format, OpenSpec, clean-clone audit.

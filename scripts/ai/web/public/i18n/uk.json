@@ -505,5 +505,18 @@
   "live.updated": "Оновлено {time}",
   "settings.changedElsewhere": "Змінено деінде на {value}. Ваше значення збережено.",
   "settings.reload": "Взяти нове значення",
-  "dashboard.leases": "Блокування файлів"
+  "dashboard.leases": "Блокування файлів",
+  "live.state.unknown": "Невідомо",
+  "live.help.unknown": "Результату з'єднання ще немає.",
+  "live.latency": "{ms} мс",
+  "live.transport.sse": "SSE",
+  "live.transport.polling": "Опитування",
+  "live.pop.title": "Локальний сервер панелі",
+  "live.pop.state": "З'єднання",
+  "live.pop.transport": "Транспорт",
+  "live.pop.latency": "Затримка",
+  "live.pop.heartbeat": "Останній heartbeat",
+  "live.pop.updated": "Останнє оновлення даних",
+  "live.pop.version": "Версія AI Agent Manager",
+  "live.pop.note": "Це стан лише локального сервера панелі. Він не показує, чи доступні Claude, GPT або інші провайдери."
 }

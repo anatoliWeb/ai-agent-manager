@@ -1,6 +1,6 @@
 {
   "name": "ai-agent-manager",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "description": "Provider-independent agent roles, profiles, failover, recovery and usage statistics for OpenCode.",
   "type": "module",
   "license": "MIT",

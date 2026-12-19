@@ -1,7 +1,14 @@
 import { get, panelToken, renewToken } from "./api.js";
 import { errorMessage, h } from "./dom.js";
 import { loadLanguage, setLanguage, currentLanguage, t } from "./i18n.js";
-import { createLive, indicatorText } from "./live.js";
+import {
+  createLive,
+  drawIcon,
+  indicatorText,
+  latencyText,
+  popoverContent,
+  popoverReducer,
+} from "./live.js";
 import * as advisor from "./pages/advisor.js";
 import * as agents from "./pages/agents.js";
 import * as analytics from "./pages/analytics.js";
@@ -34,16 +41,62 @@ const live = createLive({
   refreshToken: renewToken,
   document,
 });
+const liveWrap = document.getElementById("live");
+const liveButton = document.getElementById("live-button");
+const liveIcon = document.getElementById("live-icon");
 const liveState = document.getElementById("live-state");
+const liveLatency = document.getElementById("live-latency");
 const liveUpdated = document.getElementById("live-updated");
+const livePopover = document.getElementById("live-popover");
+let popover = { open: false, pinned: false };
+
+function renderPopover() {
+  const content = popoverContent(live.snapshot(), { t, language: currentLanguage() });
+  document.getElementById("live-pop-title").textContent = content.title;
+  document.getElementById("live-pop-note").textContent = content.note;
+  document
+    .getElementById("live-pop-rows")
+    .replaceChildren(
+      ...content.rows.flatMap(([label, value]) => [h("dt", {}, label), h("dd", {}, value)]),
+    );
+}
 
 function renderLive() {
-  const text = indicatorText(live.mode, live.updatedAt, { t, language: currentLanguage() });
+  const snapshot = live.snapshot();
+  const text = indicatorText(snapshot.mode, live.updatedAt, { t, language: currentLanguage() });
+  drawIcon(liveIcon, snapshot.mode);
   liveState.textContent = text.state;
-  liveState.parentElement.dataset.state = live.mode;
-  liveState.parentElement.title = text.help;
+  liveWrap.dataset.state = snapshot.mode;
+  liveButton.title = text.help;
+  liveButton.setAttribute("aria-label", `${t("live.label")}: ${text.state}`);
+  liveLatency.textContent = latencyText(snapshot.latencyMs, t);
   liveUpdated.textContent = text.updated;
+  if (popover.open) renderPopover();
 }
+
+function moveLivePopover(event) {
+  const next = popoverReducer(popover, event);
+  const opened = next.open && !popover.open;
+  popover = next;
+  livePopover.hidden = !next.open;
+  liveButton.setAttribute("aria-expanded", String(next.open));
+  if (opened) {
+    renderPopover();
+    live.measure({ minAgeMs: 5000 });
+  }
+}
+
+liveWrap.addEventListener("mouseenter", () => moveLivePopover("enter"));
+liveWrap.addEventListener("mouseleave", () => moveLivePopover("leave"));
+liveButton.addEventListener("focus", () => moveLivePopover("focus"));
+liveButton.addEventListener("blur", () => moveLivePopover("blur"));
+liveButton.addEventListener("click", () => moveLivePopover("click"));
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && popover.open) moveLivePopover("escape");
+});
+document.addEventListener("click", (event) => {
+  if (popover.open && !liveWrap.contains(event.target)) moveLivePopover("outside");
+});
 live.onChange(renderLive);
 
 function notify(message, isError = false) {
@@ -150,10 +203,14 @@ document.addEventListener("visibilitychange", () => {
   else live.client.visible();
 });
 window.addEventListener("online", () => live.client.setOnline(true));
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) live.client.wake();
+});
 window.addEventListener("offline", () => live.client.setOnline(false));
 window.addEventListener("pagehide", () => live.stop());
 
 await loadLanguage();
+renderLive();
 await show({ focus: false });
 if (navigator.onLine === false) live.client.setOnline(false);
 live.start();

@@ -1,5 +1,7 @@
 English | [Українська](README.uk.md)
 
+<p align="center"><img src="docs/assets/logo.svg" width="96" alt="AI Agent Manager logo"></p>
+
 # ai-agent-manager
 
 ai-agent-manager is a dependency-free Node.js (ESM) tool for [OpenCode](https://opencode.ai). It adds agent roles, profiles, provider failover, session recovery, agent limits, file leases, usage statistics, task analytics, an optional AI Advisor and an optional local web panel on top of OpenCode.

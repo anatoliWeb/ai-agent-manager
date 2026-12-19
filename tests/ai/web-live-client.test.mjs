@@ -293,12 +293,25 @@ function fakeServer() {
   const requests = [];
   const streams = [];
   const polls = { responses: [], fail: false };
+  const health = { requests: 0, fail: false, version: "9.9.9" };
   const server = {
     requests,
     streams,
     polls,
+    health,
+    streamRequests: () => requests.filter((request) => request.url === "/api/events"),
     fetchImpl: async (url, options = {}) => {
       requests.push({ url, headers: options.headers ?? {}, signal: options.signal });
+      if (url === "/api/health") {
+        health.requests += 1;
+        if (health.fail) return { ok: false, status: 500, headers: new Headers() };
+        return {
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          json: async () => ({ ok: true, instance: "i1", version: health.version }),
+        };
+      }
       if (url === "/api/changes") {
         if (polls.fail) throw new TypeError("network");
         const body = polls.responses.shift() ?? { ok: true, instance: "i1", topics: { stats: 1 } };
@@ -330,7 +343,13 @@ function fakeServer() {
       });
       const encoder = new TextEncoder();
       const stream = {
-        push: (text) => controller.enqueue(encoder.encode(text)),
+        push: (text) => {
+          try {
+            controller.enqueue(encoder.encode(text));
+          } catch {
+            // the request was aborted
+          }
+        },
         end: () => controller.close(),
         hello: (instance, topics, seq = 0) =>
           stream.push(
@@ -353,6 +372,16 @@ function fakeServer() {
   return server;
 }
 
+let perfClock = 0;
+
+async function elapse(timers, server, totalMs, { pingEveryMs = 15000, stepMs = 5000 } = {}) {
+  for (let spent = 0; spent < totalMs; spent += stepMs) {
+    timers.advance(stepMs);
+    if ((spent + stepMs) % pingEveryMs === 0) server.streams.at(-1)?.push(": ping\n\n");
+    await settle();
+  }
+}
+
 function makeClient(server, extra = {}) {
   const timers = fakeTimers();
   const bus = events.createBus();
@@ -365,6 +394,7 @@ function makeClient(server, extra = {}) {
     bus,
     onState: (mode) => states.push(mode),
     now: timers.now,
+    perf: () => (perfClock += 7),
     random: () => 0.5,
     timers,
     ...extra,
@@ -419,8 +449,8 @@ test("client: a lost stream reconnects with Last-Event-ID and refreshes what cha
   assert.equal(timers.active[0].ms, 1000);
   timers.advance(1000);
   await settle();
-  assert.equal(server.requests.at(-1).headers["Last-Event-ID"], "7");
-  assert.equal(server.requests.at(-1).headers["X-AAM-Instance"], "i1");
+  assert.equal(server.streamRequests().at(-1).headers["Last-Event-ID"], "7");
+  assert.equal(server.streamRequests().at(-1).headers["X-AAM-Instance"], "i1");
   server.streams[1].hello("i1", { stats: 2, settings: 5 }, 9);
   await settle();
   assert.equal(client.mode, "live");
@@ -443,7 +473,7 @@ test("client: another instance after a server restart refreshes every topic", as
   server.streams[1].hello("new", { stats: 1, settings: 1 });
   await settle();
   assert.deepEqual(topicLog.flat().sort(), ["settings", "stats"]);
-  assert.equal(server.requests.at(-1).headers["Last-Event-ID"], "0");
+  assert.equal(server.streamRequests().at(-1).headers["Last-Event-ID"], "0");
   client.stop();
 });
 
@@ -635,14 +665,12 @@ test("client: a tab hidden for over 60 seconds closes the stream and resyncs whe
   server.streams[0].hello("i1", { stats: 1, settings: 1 });
   await settle();
   client.hidden();
-  timers.advance(30000);
-  await settle();
+  await elapse(timers, server, 30000);
   assert.equal(client.paused, false);
   client.visible();
   assert.equal(server.streams.length, 1, "a short absence keeps the stream");
   client.hidden();
-  timers.advance(61000);
-  await settle();
+  await elapse(timers, server, 65000);
   assert.equal(client.paused, true);
   assert.equal(server.requests[0].signal.aborted, true);
   const before = server.requests.length;
@@ -681,6 +709,11 @@ test("client: browser offline and online switch the mode", async () => {
   client.setOnline(false);
   assert.equal(client.mode, "offline");
   client.setOnline(true);
+  assert.equal(client.mode, "reconnecting", "the old stream is dropped after the network returns");
+  await settle();
+  assert.equal(server.streams.length, 2);
+  server.streams[1].hello("i1", { stats: 1 });
+  await settle();
   assert.equal(client.mode, "live");
   client.stop();
 });

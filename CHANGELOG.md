@@ -2,6 +2,12 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.2.5] - 2026-12-19
+
+### Added
+
+- A connection indicator in the header of the web panel (an icon whose shape and colour show Live, Connecting, Reconnecting, Polling, Offline or unknown; the latency of the local server measured with a light `GET /api/health` request; a popover with the state, transport, last heartbeat, last data update and version; handling of computer sleep and wake) and an original logo with `favicon.svg`, `favicon.ico`, the header logo and the logo in both README files. It shows the state of the local panel server only, not the availability of any provider. See [docs/web-panel.md](docs/web-panel.md#connection-indicator).
+
 ## [0.2.4] - 2026-12-19
 
 ### Changed

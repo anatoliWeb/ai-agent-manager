@@ -6,7 +6,8 @@
     <meta name="aam-token" content="__AAM_TOKEN__" />
     <meta name="aam-language" content="__AAM_LANGUAGE__" />
     <title>AI Agent Manager</title>
-    <link rel="icon" href="data:," />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="alternate icon" href="/favicon.ico" sizes="48x48" />
     <link rel="stylesheet" href="styles.css" />
     <script src="vendor/chart.umd.js" defer></script>
     <script type="module" src="app.js"></script>
@@ -14,11 +15,42 @@
   <body>
     <a class="skip" href="#main" id="skip">Skip to content</a>
     <header class="top">
-      <span class="brand">AI Agent Manager</span>
+      <span class="brand"
+        ><img class="logo" src="/favicon.svg" alt="" width="28" height="28" />AI Agent Manager</span
+      >
       <div class="tools">
-        <div class="live" id="live" role="group" aria-label="Live updates" data-state="connecting">
-          <span id="live-state" aria-live="polite"></span>
-          <span id="live-updated" class="muted"></span>
+        <div class="live" id="live" role="group" aria-label="Live updates" data-state="unknown">
+          <button
+            type="button"
+            class="live-button"
+            id="live-button"
+            aria-expanded="false"
+            aria-controls="live-popover"
+          >
+            <svg
+              id="live-icon"
+              class="live-icon"
+              viewBox="0 0 16 16"
+              width="16"
+              height="16"
+              aria-hidden="true"
+              focusable="false"
+            ></svg>
+            <span id="live-state" class="live-label" aria-live="polite"></span>
+            <span id="live-latency" class="live-latency">-</span>
+          </button>
+          <span id="live-updated" class="muted live-updated"></span>
+          <div
+            id="live-popover"
+            class="live-popover"
+            role="dialog"
+            aria-labelledby="live-pop-title"
+            hidden
+          >
+            <h2 id="live-pop-title"></h2>
+            <dl class="facts" id="live-pop-rows"></dl>
+            <p id="live-pop-note"></p>
+          </div>
         </div>
         <div class="lang" role="group" id="lang" aria-label="Language">
           <button type="button" data-lang="en" lang="en">English</button>

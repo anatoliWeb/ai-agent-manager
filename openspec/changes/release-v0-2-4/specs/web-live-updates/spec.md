@@ -40,3 +40,35 @@ A live refresh SHALL NOT reset filters, the scroll position or values that the u
 
 - **WHEN** the user edits a setting field and a settings invalidation arrives
 - **THEN** the field keeps the typed value and the page says that the value changed elsewhere
+
+### Requirement: Connection indicator
+
+The header SHALL show a compact icon for the connection to the local panel server (online, connecting, polling, offline, unknown), not by colour alone, and the latency in milliseconds. A popover SHALL show the state, transport, latency, last heartbeat, last data update and version, and say that it covers the panel server only.
+
+#### Scenario: Server restart
+
+- **WHEN** the panel server is stopped and started again while a page is open
+- **THEN** the icon goes through reconnecting to online without a page reload, and the latency is measured again
+
+#### Scenario: Wake from sleep
+
+- **WHEN** a timer tick arrives much later than expected or the page becomes visible again
+- **THEN** the stale stream is replaced, the data is resynchronized and the latency is measured again
+
+### Requirement: Latency is a round trip
+
+The latency SHALL be the round-trip time of a light local request and SHALL NOT be derived from the interval between heartbeats. The indicator SHALL NOT open a second stream, add a timer, start an AI request or start an OpenCode process.
+
+#### Scenario: Idle stream
+
+- **WHEN** the page stays in the online state for a minute
+- **THEN** at most a few light local requests are made and exactly one stream is open
+
+### Requirement: Logo and favicon
+
+The panel SHALL ship an original SVG logo (a central coordinator and four connected sub-agents, blue and green) as `favicon.svg`, a `favicon.ico` for compatibility and the logo in the header and in both README files, without an external library or a CDN, readable in the light and the dark theme.
+
+#### Scenario: Favicon request
+
+- **WHEN** a browser opens the panel
+- **THEN** `/favicon.svg` and `/favicon.ico` are served without a token and without a 404 in the console

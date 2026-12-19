@@ -505,5 +505,18 @@
   "live.updated": "Updated {time}",
   "settings.changedElsewhere": "Changed elsewhere to {value}. Your edit is kept.",
   "settings.reload": "Use the new value",
-  "dashboard.leases": "File leases"
+  "dashboard.leases": "File leases",
+  "live.state.unknown": "Unknown",
+  "live.help.unknown": "No connection result yet.",
+  "live.latency": "{ms} ms",
+  "live.transport.sse": "SSE",
+  "live.transport.polling": "Polling",
+  "live.pop.title": "Local panel server",
+  "live.pop.state": "Connection",
+  "live.pop.transport": "Transport",
+  "live.pop.latency": "Latency",
+  "live.pop.heartbeat": "Last heartbeat",
+  "live.pop.updated": "Last data update",
+  "live.pop.version": "AI Agent Manager version",
+  "live.pop.note": "This is the state of the local panel server only. It does not show whether Claude, GPT or any other provider is available."
 }

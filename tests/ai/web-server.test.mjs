@@ -72,6 +72,8 @@ test("static files have correct content types and no CORS headers", async () => 
     "/styles.css": /^text\/css/,
     "/i18n/uk.json": /^application\/json/,
     "/vendor/chart.umd.js": /^text\/javascript/,
+    "/favicon.svg": /^image\/svg\+xml/,
+    "/favicon.ico": /^image\/x-icon/,
   };
   for (const [path, pattern] of Object.entries(types)) {
     const response = await send(`${panel.url}${path}`);
@@ -84,6 +86,19 @@ test("static files have correct content types and no CORS headers", async () => 
   assert.equal(api.headers["cache-control"], "no-store");
   assert.equal(api.headers["access-control-allow-origin"], undefined);
   assert.match(api.headers["content-security-policy"], /default-src 'self'/);
+});
+
+test("the favicons are served without a token, cacheable by revalidation, under the CSP", async () => {
+  for (const path of ["/favicon.svg", "/favicon.ico"]) {
+    const response = await send(`${panel.url}${path}`);
+    assert.equal(response.status, 200, path);
+    assert.equal(response.headers["cache-control"], "no-cache", path);
+    assert.match(response.headers["content-security-policy"], /img-src 'self' data:/);
+    assert.ok(Number(response.headers["content-length"]) > 100, path);
+  }
+  const head = await send(`${panel.url}/favicon.ico`, { method: "HEAD" });
+  assert.equal(head.status, 200);
+  assert.equal((await send(`${panel.url}/favicon.png`)).status, 404);
 });
 
 test("the page makes no request outside the panel", async () => {

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="AI Agent Manager logo">
+  <title>AI Agent Manager</title>
+  <style>
+    .link { stroke: #475569; }
+    @media (prefers-color-scheme: dark) {
+      .link { stroke: #94a3b8; }
+    }
+  </style>
+  <g class="link" stroke-width="20" stroke-linecap="round">
+    <line x1="128" y1="128" x2="48" y2="48" />
+    <line x1="128" y1="128" x2="208" y2="48" />
+    <line x1="128" y1="128" x2="48" y2="208" />
+    <line x1="128" y1="128" x2="208" y2="208" />
+  </g>
+  <circle cx="128" cy="128" r="52" fill="#2563eb" />
+  <g fill="#16a34a">
+    <circle cx="48" cy="48" r="36" />
+    <circle cx="208" cy="48" r="36" />
+    <circle cx="48" cy="208" r="36" />
+    <circle cx="208" cy="208" r="36" />
+  </g>
+</svg>

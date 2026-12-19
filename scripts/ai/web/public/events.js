@@ -4,6 +4,10 @@ export const POLL_MS = 10_000;
 export const POLL_AFTER_FAILURES = 3;
 export const HIDDEN_PAUSE_MS = 60_000;
 export const SILENCE_MS = 45_000;
+export const LATENCY_EVERY_MS = 30_000;
+export const LATENCY_OPEN_MS = 5_000;
+export const GAP_FACTOR = 2.5;
+export const STALE_AFTER_MS = 40_000;
 export const MAX_FRAME_BYTES = 1024 * 1024;
 const JITTER = 0.2;
 
@@ -210,6 +214,80 @@ export function changedTopics(known, next) {
   return Object.keys(next).filter((topic) => next[topic] !== known?.[topic]);
 }
 
+export function isGap(previousTick, currentTick, expectedMs, factor = GAP_FACTOR) {
+  if (previousTick === null || previousTick === undefined) return false;
+  return currentTick - previousTick > expectedMs * factor;
+}
+
+export function createLatencySampler({
+  fetchImpl,
+  path,
+  perf,
+  now,
+  onBody = () => {},
+  onDone = () => {},
+}) {
+  let ms = null;
+  let sampledAt = null;
+  let inflight = null;
+  const history = [];
+
+  function record(value) {
+    ms = Math.max(0, Math.round(value));
+    sampledAt = now();
+    history.push(ms);
+    if (history.length > 5) history.shift();
+  }
+
+  function fail() {
+    ms = null;
+    sampledAt = now();
+  }
+
+  return {
+    record,
+    fail,
+    sample({ minAgeMs = 0 } = {}) {
+      if (inflight) return inflight;
+      if (sampledAt !== null && now() - sampledAt < minAgeMs) return Promise.resolve(ms);
+      const started = perf();
+      inflight = (async () => {
+        try {
+          const response = await fetchImpl(path, { cache: "no-store" });
+          const elapsed = perf() - started;
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          record(elapsed);
+          onBody(await response.json().catch(() => null));
+        } catch {
+          fail();
+        } finally {
+          inflight = null;
+        }
+        onDone();
+        return ms;
+      })();
+      return inflight;
+    },
+    due(everyMs = LATENCY_EVERY_MS) {
+      return inflight === null && (sampledAt === null || now() - sampledAt >= everyMs);
+    },
+    get ms() {
+      return ms;
+    },
+    get sampledAt() {
+      return sampledAt;
+    },
+    get median() {
+      if (history.length === 0) return null;
+      const sorted = [...history].sort((a, b) => a - b);
+      return sorted[Math.floor(sorted.length / 2)];
+    },
+    get inflight() {
+      return inflight !== null;
+    },
+  };
+}
+
 export function createBus() {
   const subscriptions = new Set();
   let queued = new Set();
@@ -262,6 +340,7 @@ export function createLiveClient(options) {
     bus,
     refreshToken = async () => false,
     onState = () => {},
+    onUpdate = () => {},
     now = () => Date.now(),
     random = Math.random,
     timers = {
@@ -270,6 +349,9 @@ export function createLiveClient(options) {
     },
     streamPath = "/api/events",
     changesPath = "/api/changes",
+    healthPath = "/api/health",
+    perf = () => performance.now(),
+    isVisible = () => true,
     pollMs = POLL_MS,
     silenceMs = SILENCE_MS,
     hiddenPauseMs = HIDDEN_PAUSE_MS,
@@ -291,6 +373,19 @@ export function createLiveClient(options) {
   let versions = null;
   let lastActivity = 0;
   let generation = 0;
+  let lastHeartbeat = null;
+  let version = null;
+  let tickAt = null;
+  const latency = createLatencySampler({
+    fetchImpl,
+    path: healthPath,
+    perf,
+    now,
+    onBody: (body) => {
+      if (body?.version) version = String(body.version);
+    },
+    onDone: () => onUpdate(),
+  });
 
   function apply(event) {
     connection = reduceConnection(connection, event);
@@ -323,7 +418,11 @@ export function createLiveClient(options) {
   function handleFrame(frame, mine) {
     if (mine !== generation) return;
     lastActivity = now();
-    if (frame.comment !== undefined) return;
+    lastHeartbeat = lastActivity;
+    if (frame.comment !== undefined) {
+      onUpdate();
+      return;
+    }
     if (frame.id !== undefined && /^\d+$/.test(frame.id)) lastEventId = frame.id;
     let payload;
     try {
@@ -333,8 +432,10 @@ export function createLiveClient(options) {
     }
     if (frame.event === "hello" && payload) {
       learn(payload.instance, payload.topics ?? {});
+      if (payload.version) version = String(payload.version);
       apply("open");
       stopPolling();
+      latency.sample();
     } else if (frame.event === "invalidate") {
       invalidate(payload);
     } else if (frame.event === "resync") {
@@ -358,6 +459,10 @@ export function createLiveClient(options) {
     if (pollTimer !== null || !started || paused) return;
     pollTimer = timers.set(async () => {
       pollTimer = null;
+      const current = now();
+      const gap = isGap(tickAt, current, pollMs);
+      tickAt = current;
+      if (gap) return wake();
       await poll();
       if (!connection.open) schedulePoll();
     }, pollMs);
@@ -367,12 +472,18 @@ export function createLiveClient(options) {
     if (!started || paused || pollRunning) return;
     pollRunning = true;
     try {
+      const sentAt = perf();
       const response = await fetchImpl(changesPath, {
         headers: { "X-AAM-Token": tokenOf(token) },
         cache: "no-store",
       });
+      const elapsed = perf() - sentAt;
       if (response.status === 403) await refreshToken();
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      if (!connection.open) {
+        latency.record(elapsed);
+        onUpdate();
+      }
       const body = await response.json();
       if (connection.open) return;
       learn(body.instance, body.topics ?? {});
@@ -404,16 +515,38 @@ export function createLiveClient(options) {
   }
 
   function watchSilence(mine) {
+    const every = Math.max(1000, Math.floor(silenceMs / 3));
     const check = () => {
       silenceTimer = null;
       if (mine !== generation || !connection.open) return;
-      if (now() - lastActivity > silenceMs) {
+      const current = now();
+      const gap = isGap(tickAt, current, every);
+      tickAt = current;
+      if (gap) {
+        wake();
+        return;
+      }
+      if (current - lastActivity > silenceMs) {
         controller?.abort();
         return;
       }
-      silenceTimer = timers.set(check, Math.max(1000, Math.floor(silenceMs / 3)));
+      if (isVisible() && latency.due()) latency.sample();
+      silenceTimer = timers.set(check, every);
     };
-    silenceTimer = timers.set(check, Math.max(1000, Math.floor(silenceMs / 3)));
+    tickAt = now();
+    silenceTimer = timers.set(check, every);
+  }
+
+  function wake() {
+    if (!started || paused) return;
+    generation += 1;
+    controller?.abort();
+    clearTimers();
+    stopPolling();
+    tokenRetried = false;
+    connection = reduceConnection(connection, "reset");
+    apply("fail");
+    connect();
   }
 
   async function connect() {
@@ -534,11 +667,38 @@ export function createLiveClient(options) {
     visible() {
       if (hiddenTimer !== null) timers.clear(hiddenTimer);
       hiddenTimer = null;
-      resume();
+      if (paused) return resume();
+      if (connection.open && now() - lastActivity > STALE_AFTER_MS) return wake();
+      if (connection.open && latency.due()) latency.sample();
+      return undefined;
     },
     setOnline(online) {
       apply(online ? "online" : "offline");
-      if (online && started && !paused && !connection.open && reconnectTimer === null) connect();
+      if (online) wake();
+    },
+    wake,
+    measure({ minAgeMs = LATENCY_OPEN_MS } = {}) {
+      if (!started || paused) return Promise.resolve(latency.ms);
+      return latency.sample({ minAgeMs: version === null ? 0 : minAgeMs });
+    },
+    get latencyMs() {
+      return latency.ms;
+    },
+    get latencyMedian() {
+      return latency.median;
+    },
+    get lastHeartbeat() {
+      return lastHeartbeat;
+    },
+    get version() {
+      return version;
+    },
+    get instance() {
+      return instance ?? null;
+    },
+    get transport() {
+      if (mode === "live") return "sse";
+      return mode === "polling" ? "polling" : null;
     },
     get mode() {
       return mode;
