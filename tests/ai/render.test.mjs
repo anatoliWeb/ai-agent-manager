@@ -13,7 +13,7 @@ import {
   writeManaged,
 } from "../../scripts/ai/lib/render.mjs";
 import { resolveProfile } from "../../scripts/ai/lib/router.mjs";
-import { load, makeRepo, NOW, PROFILES, stateWithOpen } from "./helpers.mjs";
+import { editJson, load, makeRepo, NOW, PROFILES, stateWithOpen } from "./helpers.mjs";
 
 const repo = makeRepo();
 after(() => repo.cleanup());
@@ -29,16 +29,19 @@ const ALLOWED_KEYS = [
   "provider",
 ];
 
-function build(profileName, { patch = {}, state = emptyState() } = {}) {
-  const effective = { ...settings, ...patch };
+function build(
+  profileName,
+  { patch = {}, state = emptyState(), loaded = { registry, settings } } = {},
+) {
+  const effective = { ...loaded.settings, ...patch };
   const resolution = resolveProfile({
-    registry,
+    registry: loaded.registry,
     settings: effective,
     state,
     profileName,
     now: NOW,
   });
-  return buildOpenCodeConfig({ registry, settings: effective, resolution });
+  return buildOpenCodeConfig({ registry: loaded.registry, settings: effective, resolution });
 }
 
 for (const name of PROFILES) {
@@ -67,7 +70,31 @@ test("every agent has a separate model and variant field", () => {
 });
 
 test("the small model follows the provider of the primary role", () => {
-  assert.equal(build("hybrid").small_model, "openai/gpt-5.4-mini");
+  const small = (roles) => {
+    const own = makeRepo();
+    try {
+      editJson(own.root, ".opencode/profiles/hybrid.json", (profile) => {
+        Object.assign(profile.roles, roles);
+      });
+      return build("hybrid", { loaded: load(own.ctx()) }).small_model;
+    } finally {
+      own.cleanup();
+    }
+  };
+  const gptEconomyRoles = { qa: "gpt-economy", documentation: "gpt-economy" };
+  const unassigned = {
+    qa: "gpt-standard",
+    documentation: "gpt-standard",
+    "git-manager": "gpt-standard",
+    "openspec-manager": "gpt-standard",
+  };
+  assert.equal(small({ ...unassigned, qa: "gpt-mini" }), "openai/gpt-5.4-mini");
+  assert.equal(small({ ...unassigned, ...gptEconomyRoles }), "openai/gpt-5.6-luna");
+  assert.equal(
+    small({ ...unassigned, documentation: "gpt-mini", qa: "gpt-economy" }),
+    "openai/gpt-5.6-luna",
+  );
+  assert.equal(small(unassigned), undefined, "an economy role of the other provider is not used");
   assert.equal(build("claude-only").small_model, "anthropic/claude-haiku-5-5");
 });
 

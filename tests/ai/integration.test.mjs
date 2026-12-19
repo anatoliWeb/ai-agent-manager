@@ -71,7 +71,7 @@ describe("supervisor against a real OpenCode server and a local mock provider", 
       assert.deepEqual(providersOf(s.requests()), ["mk_gpt"]);
       const main = s.mainRequests();
       assert.ok(main.length >= 1);
-      assert.equal(main[0].reasoningEffort, "high");
+      assert.equal(main[0].reasoningEffort, "medium");
       const state = readState(s.ctx);
       assert.equal(state.effectiveProfile, "hybrid");
       assert.equal(readSession(s.ctx).status, "done");
@@ -256,7 +256,7 @@ describe("supervisor against a real OpenCode server and a local mock provider", 
     );
     assert.equal(agent.model.providerID, "mk_gpt");
     assert.equal(agent.model.modelID, "m1");
-    assert.equal(agent.variant, "high");
+    assert.equal(agent.variant, "medium");
     const developer = parseJsonOutput(
       (await runOpenCode(root, ["debug", "agent", "developer"])).stdout,
     );

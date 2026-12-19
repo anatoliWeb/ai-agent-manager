@@ -2,7 +2,7 @@ import { after, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { simulate } from "../../scripts/ai/lib/advisor/simulate.mjs";
 import { makeRepo } from "./helpers.mjs";
-import { CLAUDE, CURRENT, ECONOMY, batch, seed } from "./analytics-fixtures.mjs";
+import { CLAUDE, CURRENT, ECONOMY, batch, pinAssignments, seed } from "./analytics-fixtures.mjs";
 
 const repos = [];
 after(() => repos.forEach((repo) => repo.cleanup()));
@@ -25,6 +25,7 @@ const eco = (count, accepted, extra = {}) =>
 function setup(specs, env = {}) {
   const repo = makeRepo();
   repos.push(repo);
+  pinAssignments(repo);
   const ctx = repo.ctx(env);
   seed(ctx, specs);
   return ctx;

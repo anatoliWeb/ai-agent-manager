@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { runCli } from "../../scripts/ai/lib/cli/index.mjs";
 import { makeRepo } from "./helpers.mjs";
-import { CURRENT, DEPS, ECONOMY, batch, seed } from "./analytics-fixtures.mjs";
+import { CURRENT, DEPS, ECONOMY, batch, pinAssignments, seed } from "./analytics-fixtures.mjs";
 
 const repos = [];
 after(() => repos.forEach((repo) => repo.cleanup()));
@@ -11,6 +11,7 @@ after(() => repos.forEach((repo) => repo.cleanup()));
 function setup(env = {}) {
   const repo = makeRepo();
   repos.push(repo);
+  pinAssignments(repo);
   const out = [];
   const err = [];
   const io = { out: (line) => out.push(line), err: (line) => err.push(line) };
@@ -215,7 +216,7 @@ describe("task list and show", () => {
       /^task\s+type\s+status\s+agent\/model\s+tests ok\/fail\s+review ok\/changes$/,
     );
     assert.match(s.out[1], /^L-1\s+feature\s+accepted\s+backend\/gpt-6\.1-terra\s+1\/0\s+-$/);
-    assert.match(s.out[2], /^L-2\s+-\s+open\s+backend\/gpt-5\.4-mini\s+-\s+-$/);
+    assert.match(s.out[2], /^L-2\s+-\s+open\s+backend\/gpt-5\.6-luna\s+-\s+-$/);
     s.out.length = 0;
     assert.equal(await s.run("--json", "task", "list"), 0);
     const data = JSON.parse(s.out.join("\n"));
@@ -357,7 +358,7 @@ describe("analytics command", () => {
     );
     const current = s.out.find((line) => line.startsWith("gpt-6.1-terra"));
     assert.match(current, /^gpt-6\.1-terra\s+6\s+6\s+3\s+3\s+0\s+0\s+0\s+0\s+50%/);
-    const economy = s.out.find((line) => line.startsWith("gpt-5.4-mini"));
+    const economy = s.out.find((line) => line.startsWith("gpt-5.6-luna"));
     assert.match(economy, /Not enough data/);
     assert.match(s.out.at(-1), /^a success rate needs at least 5 decided tasks$/);
   });
@@ -365,7 +366,7 @@ describe("analytics command", () => {
   test("--by, filters and --json are honoured", async () => {
     const s = setup();
     seed(s.ctx, specs);
-    assert.equal(await s.run("--json", "analytics", "--by", "agent", "--model", "gpt-5.4-mini"), 0);
+    assert.equal(await s.run("--json", "analytics", "--by", "agent", "--model", "gpt-5.6-luna"), 0);
     const data = JSON.parse(s.out.join("\n"));
     assert.equal(data.meta.by, "agent");
     assert.equal(data.meta.tasks, 4);

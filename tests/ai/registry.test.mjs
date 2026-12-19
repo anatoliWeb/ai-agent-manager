@@ -46,6 +46,7 @@ test("a profile with an unknown alias is rejected", () => {
   const result = validateMutated((root) =>
     editJson(root, ".opencode/profiles/hybrid.json", (p) => {
       p.roles.developer = "gpt-mega";
+      delete p.escalation.developer;
     }),
   );
   assertError(result, /profile hybrid: role developer uses unknown alias "gpt-mega"/);
@@ -57,7 +58,10 @@ test("an unknown alias in escalation is rejected", () => {
       p.escalation.architect = "claude-ultra";
     }),
   );
-  assertError(result, /profile economy: role architect uses unknown alias "claude-ultra"/);
+  assertError(
+    result,
+    /profile economy: role architect escalation uses unknown alias "claude-ultra"/,
+  );
 });
 
 test("a profile with an unknown role is rejected", () => {
@@ -82,6 +86,7 @@ test("an alias whose provider is not allowed by the profile is rejected", () => 
   const result = validateMutated((root) =>
     editJson(root, ".opencode/profiles/gpt-only.json", (p) => {
       p.roles.developer = "claude-standard";
+      delete p.escalation.developer;
     }),
   );
   assertError(
@@ -254,7 +259,7 @@ test("a provider that is both allowed and blocked is rejected", () => {
 test("models missing from the OpenCode list only produce warnings", () => {
   const result = validateMutated(() => {}, { knownModels: new Set(["openai/gpt-6.3-astra"]) });
   assert.deepEqual(result.errors, []);
-  assert.equal(result.warnings.length, 5);
+  assert.equal(result.warnings.length, 6);
   assert.ok(result.warnings.every((message) => /is not listed by this OpenCode/.test(message)));
 });
 

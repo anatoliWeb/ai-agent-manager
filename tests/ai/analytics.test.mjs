@@ -291,7 +291,7 @@ describe("groups, filters, period and series", () => {
   test("groups by model, agent, provider, type and day", () => {
     const { ctx } = setup({}, SPECS);
     const keys = (by) => analytics(ctx, { by }).rows.map((row) => row.key);
-    assert.deepEqual(keys("model"), ["gpt-6.1-terra", "claude-sonnet-5-5", "gpt-5.4-mini"]);
+    assert.deepEqual(keys("model"), ["gpt-6.1-terra", "claude-sonnet-5-5", "gpt-5.6-luna"]);
     assert.deepEqual(keys("agent"), ["backend", "developer"]);
     assert.deepEqual(keys("provider"), ["openai", "anthropic"]);
     assert.deepEqual(keys("type"), ["feature", "bugfix", "unknown"]);
@@ -312,7 +312,7 @@ describe("groups, filters, period and series", () => {
       [
         ["openai/shared-model", 2],
         ["anthropic/shared-model", 1],
-        ["gpt-5.4-mini", 1],
+        ["gpt-5.6-luna", 1],
       ],
     );
     assert.equal(view.totals.tasks, 4);
@@ -334,7 +334,7 @@ describe("groups, filters, period and series", () => {
     assert.equal(analytics(ctx, { filters: { type: "feature" } }).meta.tasks, 2);
     assert.equal(analytics(ctx, { filters: { agent: "developer" } }).meta.tasks, 1);
     assert.equal(analytics(ctx, { filters: { provider: "openai" } }).meta.tasks, 3);
-    assert.equal(analytics(ctx, { filters: { model: "gpt-5.4-mini" } }).meta.tasks, 1);
+    assert.equal(analytics(ctx, { filters: { model: "gpt-5.6-luna" } }).meta.tasks, 1);
     const both = analytics(ctx, { filters: { provider: "openai", type: "feature" } });
     assert.equal(both.meta.tasks, 2);
     assert.deepEqual(both.meta.filters, { provider: "openai", type: "feature" });

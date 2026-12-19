@@ -1,12 +1,27 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { NOW } from "./helpers.mjs";
+import { NOW, editJson } from "./helpers.mjs";
 
 export const DAY = 86_400_000;
 
 export const CURRENT = { agent: "backend", provider: "openai", model: "gpt-6.1-terra" };
-export const ECONOMY = { agent: "backend", provider: "openai", model: "gpt-5.4-mini" };
+export const ECONOMY = { agent: "backend", provider: "openai", model: "gpt-5.6-luna" };
 export const CLAUDE = { agent: "backend", provider: "anthropic", model: "claude-sonnet-5-5" };
+
+const PINNED_MODELS = {
+  "gpt-standard": "gpt-6.1-terra",
+  "gpt-economy": "gpt-5.6-luna",
+  "claude-standard": "claude-sonnet-5-5",
+};
+
+export function pinAssignments(repo) {
+  editJson(repo.root, ".opencode/profiles/hybrid.json", (profile) => {
+    profile.roles.backend = "gpt-standard";
+  });
+  editJson(repo.root, ".opencode/config/models.json", (models) => {
+    for (const [alias, model] of Object.entries(PINNED_MODELS)) models.aliases[alias].model = model;
+  });
+}
 
 const jsonl = (records) =>
   records.length ? `${records.map((r) => JSON.stringify(r)).join("\n")}\n` : "";
@@ -106,6 +121,7 @@ export const DEPS = {
     new Set([
       "openai/gpt-6.3-astra",
       "openai/gpt-6.1-terra",
+      "openai/gpt-5.6-luna",
       "openai/gpt-5.4-mini",
       "anthropic/claude-opus-5-5",
       "anthropic/claude-sonnet-5-5",

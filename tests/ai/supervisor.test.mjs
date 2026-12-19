@@ -87,6 +87,10 @@ after(() => {
 describe("supervised headless run against a fake OpenCode server", () => {
   it("runs the orchestrator on its primary model and finishes", async () => {
     const r = makeRepo();
+    const hybrid = join(r.root, ".opencode", "profiles", "hybrid.json");
+    const profile = JSON.parse(readFileSync(hybrid, "utf8"));
+    profile.roles.orchestrator = "gpt-strong";
+    writeFileSync(hybrid, JSON.stringify(profile));
     const out = await runSupervised(r.ctx, { prompt: "hello", io: r.io, sleep: noSleep });
     assert.equal(out.status, "done");
     const sent = r.prompts();

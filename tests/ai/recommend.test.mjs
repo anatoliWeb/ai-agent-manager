@@ -5,7 +5,16 @@ import { dirname, join } from "node:path";
 import { confidenceOf, recommend } from "../../scripts/ai/lib/advisor/recommend.mjs";
 import { emptyState } from "../../scripts/ai/lib/health.mjs";
 import { makeRepo } from "./helpers.mjs";
-import { CLAUDE, CURRENT, DEPS, ECONOMY, NOW, batch, seed } from "./analytics-fixtures.mjs";
+import {
+  CLAUDE,
+  CURRENT,
+  DEPS,
+  ECONOMY,
+  NOW,
+  batch,
+  pinAssignments,
+  seed,
+} from "./analytics-fixtures.mjs";
 
 const repos = [];
 after(() => repos.forEach((repo) => repo.cleanup()));
@@ -22,6 +31,7 @@ const claude = (count, accepted, extra = {}) =>
 function setup({ env = {}, specs = [], local, providers, state } = {}) {
   const repo = makeRepo();
   repos.push(repo);
+  pinAssignments(repo);
   const ctx = repo.ctx(env);
   seed(ctx, specs);
   if (local) {
@@ -55,7 +65,7 @@ describe("recommend", () => {
     assert.equal(item.id, "rec:backend:gpt-standard:gpt-economy");
     assert.equal(item.agent, "backend");
     assert.deepEqual(item.current, { alias: "gpt-standard", model: "openai/gpt-6.1-terra" });
-    assert.deepEqual(item.proposed, { alias: "gpt-economy", model: "openai/gpt-5.4-mini" });
+    assert.deepEqual(item.proposed, { alias: "gpt-economy", model: "openai/gpt-5.6-luna" });
     assert.equal(item.confidence, "medium");
     assert.deepEqual(item.expected, {
       successDelta: 0,
@@ -263,7 +273,7 @@ describe("recommend", () => {
     const marked = setup({
       specs: [...cur(10, 8), ...eco(10, 8)],
       state: (state) => {
-        state.models["openai/gpt-5.4-mini"] = { until: NOW + 3_600_000 };
+        state.models["openai/gpt-5.6-luna"] = { until: NOW + 3_600_000 };
         return state;
       },
     });

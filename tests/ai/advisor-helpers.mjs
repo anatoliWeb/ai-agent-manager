@@ -5,7 +5,7 @@ import { PassThrough } from "node:stream";
 import { setOverride } from "../../scripts/ai/lib/config-store.mjs";
 import { loadRegistry } from "../../scripts/ai/lib/registry.mjs";
 import { fullModelId } from "../../scripts/ai/lib/router.mjs";
-import { makeRepo } from "./helpers.mjs";
+import { editJson, makeRepo } from "./helpers.mjs";
 
 export const NATIVE_LAUNCHER = {
   ok: true,
@@ -16,8 +16,28 @@ export const NATIVE_LAUNCHER = {
   source: "opencode-test",
 };
 
+export const PINNED_ROLES = {
+  orchestrator: "gpt-strong",
+  architect: "claude-strong",
+  planner: "gpt-strong",
+  developer: "claude-standard",
+  frontend: "claude-standard",
+  backend: "gpt-standard",
+  researcher: "claude-standard",
+  reviewer: "gpt-strong",
+  security: "claude-strong",
+  qa: "gpt-standard",
+  documentation: "gpt-economy",
+  "git-manager": "gpt-economy",
+  "openspec-manager": "gpt-standard",
+  devops: "claude-standard",
+};
+
 export function makeAdvisorRepo({ enable = true, env = {} } = {}) {
   const repo = makeRepo();
+  editJson(repo.root, ".opencode/profiles/hybrid.json", (profile) => {
+    profile.roles = { ...PINNED_ROLES };
+  });
   const registry = loadRegistry(repo.ctx());
   const aliasModels = Object.keys(registry.models.aliases).map((alias) =>
     fullModelId(registry, alias),

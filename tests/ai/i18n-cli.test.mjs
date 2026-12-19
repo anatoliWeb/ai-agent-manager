@@ -68,7 +68,12 @@ describe("Ukrainian command output", () => {
       result.text,
       /провайдери .*; при збої: .*; між провайдерами: (так|ні); пониження моделі: (так|ні); незалежне рев'ю: (так|ні)/,
     );
-    assert.doesNotMatch(result.text, /independent review|cross-provider|downgrade (yes|no)/);
+    const summaries = result.out.filter((line) => /^[ *] \S+: /.test(line));
+    assert.ok(summaries.length >= 5, "one summary line per profile");
+    assert.doesNotMatch(
+      summaries.join("\n"),
+      /independent review|cross-provider|downgrade (yes|no)/,
+    );
   });
 
   test("agents", async () => {

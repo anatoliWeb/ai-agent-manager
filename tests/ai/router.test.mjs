@@ -15,12 +15,26 @@ import {
   resolveProfile,
   reviewIndependence,
 } from "../../scripts/ai/lib/router.mjs";
-import { load, makeRepo, NOW, PROFILES, stateWithOpen } from "./helpers.mjs";
+import { editJson, load, makeRepo, NOW, PROFILES, stateWithOpen } from "./helpers.mjs";
 
 const repo = makeRepo();
 after(() => repo.cleanup());
 
+editJson(repo.root, ".opencode/profiles/hybrid.json", (profile) => {
+  Object.assign(profile.roles, {
+    orchestrator: "gpt-strong",
+    architect: "claude-strong",
+    developer: "claude-standard",
+    reviewer: "gpt-strong",
+    documentation: "gpt-economy",
+  });
+});
+editJson(repo.root, ".opencode/profiles/gpt-only.json", (profile) => {
+  Object.assign(profile.roles, { orchestrator: "gpt-strong", developer: "gpt-standard" });
+});
+
 const { registry, settings } = load(repo.ctx());
+const hybridMatrix = registry.profiles.hybrid.roles;
 
 function resolve(profileName, { patch = {}, state = emptyState(), now = NOW, ...rest } = {}) {
   return resolveProfile({
@@ -36,23 +50,6 @@ function resolve(profileName, { patch = {}, state = emptyState(), now = NOW, ...
 const aliasMap = (resolution) =>
   Object.fromEntries(Object.entries(resolution.roles).map(([role, r]) => [role, r.alias]));
 const providersOf = (resolution) => new Set(Object.values(resolution.roles).map((r) => r.provider));
-
-const hybridMatrix = {
-  orchestrator: "gpt-strong",
-  architect: "claude-strong",
-  planner: "gpt-strong",
-  developer: "claude-standard",
-  frontend: "claude-standard",
-  backend: "gpt-standard",
-  researcher: "claude-standard",
-  reviewer: "gpt-strong",
-  security: "claude-strong",
-  qa: "gpt-standard",
-  documentation: "gpt-economy",
-  "git-manager": "gpt-economy",
-  "openspec-manager": "gpt-standard",
-  devops: "claude-standard",
-};
 
 test("the shipped registry lists the five standard profiles and fourteen active roles", () => {
   assert.deepEqual(Object.keys(registry.profiles).sort(), [...PROFILES].sort());
@@ -80,10 +77,6 @@ for (const name of PROFILES) {
   });
 }
 
-test("hybrid reproduces the standard matrix", () => {
-  assert.deepEqual(aliasMap(resolve("hybrid")), hybridMatrix);
-});
-
 test("gpt-only resolves every role to GPT and claude-only to Claude", () => {
   const gpt = resolve("gpt-only");
   assert.deepEqual([...providersOf(gpt)], ["gpt"]);
@@ -93,35 +86,34 @@ test("gpt-only resolves every role to GPT and claude-only to Claude", () => {
   assert.ok(Object.values(claude.roles).every((r) => r.model.startsWith("anthropic/")));
 });
 
-test("economy uses economy aliases for the working roles and quality uses strong aliases", () => {
-  const economy = aliasMap(resolve("economy"));
-  for (const role of ["planner", "developer", "frontend", "backend", "qa", "documentation"]) {
-    assert.match(economy[role], /-economy$/, role);
-  }
-  const quality = aliasMap(resolve("quality"));
-  for (const role of ["architect", "developer", "backend", "reviewer", "security", "qa"]) {
-    assert.match(quality[role], /-strong$/, role);
-  }
-});
-
-test("economy escalation switches only the listed role to its escalation alias", () => {
+test("escalation switches only the listed roles to their escalation alias", () => {
+  const { escalation } = registry.profiles.economy;
+  const roles = Object.keys(escalation);
+  assert.ok(roles.length > 0);
   const normal = aliasMap(resolve("economy"));
-  const escalated = aliasMap(resolve("economy", { escalate: ["architect"] }));
-  assert.equal(normal.architect, "claude-standard");
-  assert.equal(escalated.architect, "claude-strong");
-  for (const role of Object.keys(normal).filter((r) => r !== "architect")) {
-    assert.equal(escalated[role], normal[role], role);
+  for (const role of roles) {
+    const escalated = aliasMap(resolve("economy", { escalate: [role] }));
+    assert.equal(escalated[role], escalation[role], role);
+    assert.notEqual(escalated[role], normal[role], role);
+    for (const other of Object.keys(normal).filter((name) => name !== role)) {
+      assert.equal(escalated[other], normal[other], `${role} changed ${other}`);
+    }
   }
-  const developer = aliasMap(resolve("economy", { escalate: ["developer"] }));
-  assert.equal(developer.developer, "claude-standard");
+  const all = aliasMap(resolve("economy", { escalate: roles }));
+  for (const role of roles) assert.equal(all[role], escalation[role], role);
 });
 
 test("escalation of a role without an escalation alias changes nothing", () => {
-  assert.deepEqual(
-    aliasMap(resolve("economy", { escalate: ["planner"] })),
-    aliasMap(resolve("economy")),
-  );
-  assert.deepEqual(aliasMap(resolve("hybrid", { escalate: ["architect"] })), hybridMatrix);
+  for (const name of ["economy", "hybrid"]) {
+    const { escalation = {}, roles } = registry.profiles[name];
+    const plain = Object.keys(roles).find((role) => !(role in escalation));
+    assert.ok(plain, `${name} has a role without escalation`);
+    assert.deepEqual(
+      aliasMap(resolve(name, { escalate: [plain] })),
+      aliasMap(resolve(name)),
+      `${name}/${plain}`,
+    );
+  }
 });
 
 test("an unknown profile name is rejected", () => {

@@ -18,7 +18,7 @@ import { setOverride } from "../../scripts/ai/lib/config-store.mjs";
 import { setLocal } from "../../scripts/ai/lib/context.mjs";
 import { registerAgent } from "../../scripts/ai/lib/slots.mjs";
 import { updateSession } from "../../scripts/ai/lib/state.mjs";
-import { NOW } from "./helpers.mjs";
+import { NOW, editJson } from "./helpers.mjs";
 import { answerWith, makeAdvisorRepo, makeDeps, readLocal } from "./advisor-helpers.mjs";
 
 const repos = [];
@@ -277,6 +277,9 @@ describe("apply", () => {
 
   test("refuses an alias that the profile stopped allowing", async () => {
     const s = setup();
+    editJson(s.root, ".opencode/profiles/gpt-only.json", (profile) => {
+      profile.roles.qa = "gpt-standard";
+    });
     const proposal = await propose(s, [{ ...CHANGE, role: "qa", to: "claude-standard" }]);
     setLocal(s.ctx(), { profile: "gpt-only" });
     const result = await apply(s, proposal.id);
