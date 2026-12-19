@@ -1,6 +1,6 @@
 {
   "id": "hybrid",
-  "description": "GPT and Claude by role. If one provider fails, all roles move to the other. Reviewer uses a different provider than the developers while both are up.",
+  "description": "Balanced and economical default. GPT and Claude by role: strong models only for architecture, security audit and independent review; standard models for coordination, planning and implementation; economy models for research, tests, configuration, documents and Git. A stronger model is chosen only on request (ai-agent run --escalate ROLE). If one provider fails, roles move to the other at the same level or lower, never higher. Reviewer and security use different providers while both are up.",
   "allowedProviders": ["gpt", "claude"],
   "failover": "switch",
   "fallback": {
@@ -9,20 +9,30 @@
   },
   "independentReview": true,
   "roles": {
-    "orchestrator": "gpt-strong",
+    "orchestrator": "gpt-standard",
     "architect": "claude-strong",
-    "planner": "gpt-strong",
+    "planner": "gpt-standard",
     "developer": "claude-standard",
     "frontend": "claude-standard",
     "backend": "gpt-standard",
-    "researcher": "claude-standard",
+    "researcher": "claude-economy",
     "reviewer": "gpt-strong",
     "security": "claude-strong",
-    "qa": "gpt-standard",
+    "qa": "gpt-economy",
     "documentation": "gpt-economy",
-    "git-manager": "gpt-economy",
+    "git-manager": "gpt-mini",
+    "openspec-manager": "gpt-economy",
+    "devops": "claude-economy"
+  },
+  "escalation": {
+    "orchestrator": "gpt-strong",
+    "planner": "gpt-strong",
+    "developer": "claude-strong",
+    "frontend": "claude-strong",
+    "backend": "gpt-strong",
+    "researcher": "claude-standard",
+    "qa": "gpt-standard",
     "openspec-manager": "gpt-standard",
     "devops": "claude-standard"
-  },
-  "escalation": {}
+  }
 }

@@ -1,6 +1,6 @@
 {
   "id": "gpt-only",
-  "description": "Only GPT. No request goes to Claude. If GPT is unavailable the work pauses with the state saved.",
+  "description": "Only GPT. No request goes to Claude. Strong model for architecture, security audit and review, standard model for coordination, planning and implementation, economy models for the rest. A stronger model is chosen only on request (ai-agent run --escalate ROLE). If GPT is unavailable the work pauses with the state saved.",
   "allowedProviders": ["gpt"],
   "failover": "pause",
   "fallback": {
@@ -9,20 +9,30 @@
   },
   "independentReview": false,
   "roles": {
-    "orchestrator": "gpt-strong",
+    "orchestrator": "gpt-standard",
     "architect": "gpt-strong",
-    "planner": "gpt-strong",
+    "planner": "gpt-standard",
     "developer": "gpt-standard",
     "frontend": "gpt-standard",
     "backend": "gpt-standard",
-    "researcher": "gpt-standard",
+    "researcher": "gpt-economy",
     "reviewer": "gpt-strong",
     "security": "gpt-strong",
-    "qa": "gpt-standard",
+    "qa": "gpt-economy",
     "documentation": "gpt-economy",
-    "git-manager": "gpt-economy",
+    "git-manager": "gpt-mini",
+    "openspec-manager": "gpt-economy",
+    "devops": "gpt-economy"
+  },
+  "escalation": {
+    "orchestrator": "gpt-strong",
+    "planner": "gpt-strong",
+    "developer": "gpt-strong",
+    "frontend": "gpt-strong",
+    "backend": "gpt-strong",
+    "researcher": "gpt-standard",
+    "qa": "gpt-standard",
     "openspec-manager": "gpt-standard",
     "devops": "gpt-standard"
-  },
-  "escalation": {}
+  }
 }

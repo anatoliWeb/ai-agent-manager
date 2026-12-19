@@ -1,6 +1,6 @@
 {
   "id": "claude-only",
-  "description": "Only Claude. No request goes to GPT. If Claude is unavailable the work pauses with the state saved.",
+  "description": "Only Claude. No request goes to GPT. Opus for architecture, security audit and review, Sonnet for coordination, planning and implementation, Haiku for the rest. A stronger model is chosen only on request (ai-agent run --escalate ROLE). If Claude is unavailable the work pauses with the state saved.",
   "allowedProviders": ["claude"],
   "failover": "pause",
   "fallback": {
@@ -9,20 +9,30 @@
   },
   "independentReview": false,
   "roles": {
-    "orchestrator": "claude-strong",
+    "orchestrator": "claude-standard",
     "architect": "claude-strong",
-    "planner": "claude-strong",
+    "planner": "claude-standard",
     "developer": "claude-standard",
     "frontend": "claude-standard",
     "backend": "claude-standard",
-    "researcher": "claude-standard",
+    "researcher": "claude-economy",
     "reviewer": "claude-strong",
     "security": "claude-strong",
-    "qa": "claude-standard",
+    "qa": "claude-economy",
     "documentation": "claude-economy",
     "git-manager": "claude-economy",
+    "openspec-manager": "claude-economy",
+    "devops": "claude-economy"
+  },
+  "escalation": {
+    "orchestrator": "claude-strong",
+    "planner": "claude-strong",
+    "developer": "claude-strong",
+    "frontend": "claude-strong",
+    "backend": "claude-strong",
+    "researcher": "claude-standard",
+    "qa": "claude-standard",
     "openspec-manager": "claude-standard",
     "devops": "claude-standard"
-  },
-  "escalation": {}
+  }
 }

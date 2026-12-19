@@ -1,5 +1,5 @@
 {
-  "$comment": "Single place that maps provider-independent aliases to real OpenCode models. Replace a model here only. Check with `ai-agent doctor` or `ai-agent models --check` (both read `opencode models`).",
+  "$comment": "Single place that maps provider-independent aliases to real OpenCode models. Replace a model here only. Every alias belongs to one tier (strong, standard, economy). A fallback moves to the other provider at the same tier, or down a tier, and never up. For a tier with two aliases of one provider (gpt-economy, gpt-mini) the first one in this file is the fallback target; the second is used only when a profile or an assignment names it. Check with `ai-agent doctor` or `ai-agent models --check` (both read `opencode models`).",
   "aliases": {
     "gpt-strong": {
       "provider": "gpt",
@@ -16,6 +16,13 @@
       "defaultVariant": "medium"
     },
     "gpt-economy": {
+      "provider": "gpt",
+      "model": "gpt-5.6-luna",
+      "tier": "economy",
+      "variants": ["none", "low", "medium", "high", "xhigh", "max"],
+      "defaultVariant": "low"
+    },
+    "gpt-mini": {
       "provider": "gpt",
       "model": "gpt-5.4-mini",
       "tier": "economy",

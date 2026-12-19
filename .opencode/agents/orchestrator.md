@@ -52,6 +52,13 @@ Coordinate a development cycle. Split the task into independent units, delegate 
 - Check each report against the working tree before accepting it.
 - Decide when the cycle is done; ask for an independent review before closing.
 
+## Model level and escalation
+
+The active profile gives each role the cheapest level that fits its usual work. Use only as many agents as the work needs, and delegate small mechanical work to the economy roles.
+
+- You never switch a model yourself and a role is never moved up silently. When a task is complex (a cross-module design, a security-sensitive change, a failed review that came back twice, an unclear root cause), recommend a stronger model to the user: name the role, give the reason in one or two sentences, and give the command `npm run ai-agent -- run --escalate <role>` (the profile decides which model that means). The user confirms.
+- Do not recommend escalation for routine edits, documents, Git work or when the standard model has not failed yet. If a stronger model did not help, say so and stop escalating.
+
 ## Outcomes of OpenSpec tasks
 
 A finished answer is never an acceptance. Record the result of each OpenSpec task with the project's own command (the package script `ai-agent`), and never edit the outcome files by hand.

@@ -135,15 +135,21 @@ export function validateRegistry(ctx, registry, { knownModels = null } = {}) {
     for (const role of active) {
       if (!roles[role]) errors.push(`${where}: role "${role}" has no alias`);
     }
-    for (const [role, alias] of Object.entries({ ...roles, ...(profile.escalation ?? {}) })) {
-      const entry = models.aliases[alias];
-      if (!aliasIds.includes(alias))
-        errors.push(`${where}: role ${role} uses unknown alias "${alias}"`);
-      else if (!profile.allowedProviders.includes(entry.provider)) {
+    const checkAlias = (role, alias, subject) => {
+      if (!aliasIds.includes(alias)) {
+        errors.push(`${where}: ${subject} uses unknown alias "${alias}"`);
+      } else if (!profile.allowedProviders.includes(models.aliases[alias].provider)) {
         errors.push(
-          `${where}: role ${role} uses ${alias}, provider "${entry.provider}" is not allowed by the profile`,
+          `${where}: ${subject} uses ${alias}, provider "${models.aliases[alias].provider}" is not allowed by the profile`,
         );
       }
+    };
+    for (const [role, alias] of Object.entries(roles)) checkAlias(role, alias, `role ${role}`);
+    for (const [role, alias] of Object.entries(profile.escalation ?? {})) {
+      if (!active.includes(role)) {
+        errors.push(`${where}: escalation role "${role}" is not an active role`);
+      }
+      checkAlias(role, alias, `role ${role} escalation`);
     }
   }
   if (Object.keys(profiles).length === 0) errors.push("no profile files found");

@@ -1,6 +1,6 @@
 {
   "id": "quality",
-  "description": "Strongest configured models for architecture, implementation, security and review. Falls back across the allowed providers.",
+  "description": "Highest quality for the work where it matters: strong models for coordination, architecture, core implementation, security and review; standard models for planning, interface code, research, tests, configuration and specifications; economy models for documents and Git. Falls back across the allowed providers at the same level or lower.",
   "allowedProviders": ["gpt", "claude"],
   "failover": "switch",
   "fallback": {
@@ -11,18 +11,18 @@
   "roles": {
     "orchestrator": "gpt-strong",
     "architect": "claude-strong",
-    "planner": "gpt-strong",
+    "planner": "gpt-standard",
     "developer": "claude-strong",
-    "frontend": "claude-strong",
+    "frontend": "claude-standard",
     "backend": "gpt-strong",
-    "researcher": "claude-strong",
+    "researcher": "claude-standard",
     "reviewer": "gpt-strong",
     "security": "claude-strong",
-    "qa": "gpt-strong",
-    "documentation": "gpt-standard",
-    "git-manager": "gpt-standard",
-    "openspec-manager": "gpt-strong",
-    "devops": "claude-strong"
+    "qa": "gpt-standard",
+    "documentation": "gpt-economy",
+    "git-manager": "gpt-mini",
+    "openspec-manager": "gpt-standard",
+    "devops": "claude-standard"
   },
   "escalation": {}
 }

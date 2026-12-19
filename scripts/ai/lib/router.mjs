@@ -48,6 +48,9 @@ export function candidateChain(registry, profile, alias) {
   const push = (a) => {
     if (a && !chain.includes(a)) chain.push(a);
   };
+  for (const [sibling, entry] of Object.entries(registry.models.aliases)) {
+    if (entry.provider === start.provider && entry.tier === start.tier) push(sibling);
+  }
   if (profile.fallback?.crossProvider)
     for (const p of others) push(aliasFor(registry, p, start.tier));
   if (profile.fallback?.downgrade) {
