@@ -14,6 +14,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A supervised run now rejects the first permission request once and ends as a non-provider failure. Before, the run went on and the same blocked call could repeat; the provider health is not changed.
 - The implementation roles (`developer`, `frontend`, `backend`, `qa`, `devops`) allow `git --version`, `node --version`, `node --test`, and the `test`, `build` and `lint` scripts of `pnpm` and `npm`; every other shell command still asks and the destructive Git commands stay denied. The coordinator may run `git --version`.
 
+### Notes
+
+- Runtime requirements: Git, Node.js 20+ and Bash must exist in the runtime that executes OpenCode. Under WSL that is the Linux distribution; Windows `git.exe` and `node.exe` do not count. Current pnpm needs Node.js 22.13+. See [docs/installation.md](docs/installation.md#requirements) and [docs/troubleshooting.md](docs/troubleshooting.md).
+- Known limits: preflight reads the effective permissions with `opencode debug agent` and checks the tools in the runtime, but it does not prove that every later command of a task is allowed; a command outside the allow list still asks and ends a supervised run. In the native Windows launcher mode preflight only checks that the tools are found, not that they start. The coordinator asks for an independent review before it closes a task, so a run can use a reviewer agent that the prompt did not name.
+- Verified: 1437 unit tests and 20 integration tests (real OpenCode with a mock provider), and a real smoke run with one coordinator and two economy subagents (profile `economy`, no escalation) in parallel on independent files, with Git, Node.js and pnpm in the child sessions, a denied `git push --force`, and all agent slots released.
+
 ## [0.2.4] - 2026-12-19
 
 ### Changed

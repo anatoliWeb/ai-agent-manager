@@ -8,7 +8,7 @@ ai-agent-manager це інструмент для [OpenCode](https://opencode.ai
 
 Менеджер не залежить від вендора. Провайдери, моделі, профілі й ролі це файли даних. GPT і Claude лише поточні початкові записи. Джерело доступних провайдерів, моделей і їхніх метаданих це OpenCode. Менеджер нічого з цього не вигадує й не веде обліку вартості чи підписок.
 
-Реліз: 0.2.4. Ліцензія: [MIT](LICENSE), copyright (c) 2026 anatoliWeb. Ліцензії третіх сторін: [docs/uk/license.md](docs/uk/license.md).
+Реліз: 0.2.5. Ліцензія: [MIT](LICENSE), copyright (c) 2026 anatoliWeb. Ліцензії третіх сторін: [docs/uk/license.md](docs/uk/license.md).
 
 ## Швидкий старт
 
@@ -43,6 +43,7 @@ ai-agent-manager це інструмент для [OpenCode](https://opencode.ai
 - Node.js 20 або новіший.
 - OpenCode 1.x. Перевірено на 1.18.3. Адаптер для OpenCode V1 лежить у `scripts/ai/lib/adapter`. OpenCode Desktop і CLI 2.x не підтримуються: адаптера немає, і менеджер відмовляє їм точним повідомленням ([docs/uk/opencode-compatibility.md](docs/uk/opencode-compatibility.md)).
 - Git (потрібен `doctor`, промпту відновлення й закріпленій Git-інтеграції).
+- Інструменти мають існувати в середовищі, яке виконує OpenCode, а не лише на робочому столі: Git, Node.js 20 або новіший, Bash і менеджер пакетів із lock-файлу проєкту. У WSL це Linux-дистрибутив: Windows `git.exe` і `node.exe` не рахуються. `ai-agent preflight` перевіряє це й запускається перед кожним supervised `run` та `resume` ([docs/uk/installation.md](docs/uk/installation.md#вимоги)).
 - Менеджер не має залежностей часу виконання. `npm install` потрібен лише для перевірок лінтера й форматера.
 
 ## Запуск із репозиторію менеджера
@@ -147,15 +148,15 @@ node scripts/ai/ai-agent.mjs web stop
 
 ```powershell
 git submodule add https://github.com/anatoliWeb/ai-agent-manager.git tools/ai-agent-manager
-git -C tools/ai-agent-manager checkout --detach v0.2.4
-node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.4 --dry-run
-node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.4
+git -C tools/ai-agent-manager checkout --detach v0.2.5
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.5 --dry-run
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.5
 node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . doctor
 node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . validate
 node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . git status
 ```
 
-Замість `v0.2.4` і `0.2.4` підставте тег релізу, який встановлюєте. Якщо в господаря є `package.json`, встановлювач додає скрипти `ai-agent` (`node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root .`) і `ai:prepare`; запускайте їх своїм менеджером пакетів, наприклад `npm run ai-agent -- doctor` або `pnpm ai-agent doctor`. Без `package.json` він пропускає скрипти й ніколи не створює цей файл.
+Замість `v0.2.5` і `0.2.5` підставте тег релізу, який встановлюєте. Якщо в господаря є `package.json`, встановлювач додає скрипти `ai-agent` (`node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root .`) і `ai:prepare`; запускайте їх своїм менеджером пакетів, наприклад `npm run ai-agent -- doctor` або `pnpm ai-agent doctor`. Без `package.json` він пропускає скрипти й ніколи не створює цей файл.
 
 Господар, що вже працює в режимі `pinned` або `vendored`, переходить на режим субмодуля командою `install --from tools/ai-agent-manager --version <x.y.z> --git-mode submodule`: спершу пробний запуск, потім `--yes` (вона робить резервну копію, видаляє копії рушія, нічого не комітить, а `install --rollback` її скасовує). Докладно: [docs/uk/git-integration.md](docs/uk/git-integration.md#міграція-господаря-pinned-або-vendored).
 

@@ -15,6 +15,15 @@ Overview: [../README.md](../README.md). Commands: [commands.md](commands.md).
 | OpenCode | 1.x; tested with 1.18.3                                                   |
 | npm      | not required: `node scripts/ai/ai-agent.mjs` works without it             |
 
+The tools are needed in the runtime that executes OpenCode, which is not always the shell you type in. Under WSL it is the Linux distribution:
+
+- Git, Node.js 20 or newer and Bash must be installed there. Windows `git.exe` and `node.exe` on the WSL `PATH` do not count: they are not found as `git` and `node`.
+- The package manager that the project lockfile selects (`pnpm-lock.yaml` selects pnpm, `package-lock.json` selects npm) must start there. Current pnpm needs Node.js 22.13 or newer; with an older Node.js it is found on the `PATH` but does not run. Preflight reports it.
+- PowerShell (`pwsh`, `powershell`) is optional. A missing optional tool is only a warning.
+- Child sessions of the agents start in the same runtime, so these tools are what they run.
+
+`ai-agent preflight` checks all of this without a model request, and a supervised `run` or `resume` runs it first. Install steps for a distribution: [troubleshooting.md](troubleshooting.md).
+
 OpenCode 1.x is the only supported generation. A new generation needs a new adapter. The manager has no runtime dependencies and needs no `npm install` (it is needed only for the linter and formatter of this repository).
 
 ## New computer

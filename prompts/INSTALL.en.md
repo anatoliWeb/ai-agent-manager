@@ -32,7 +32,7 @@ Read the project and report briefly:
 - whether `.opencode/`, `opencode.jsonc`, `AGENTS.md`, `openspec/` and `.gitignore` exist, and what is in them (change nothing yet);
 - whether the project uses Git, and whether the working tree is clean (`git status --short`);
 - whether the file `.opencode/ai-agent-manager.lock.json` exists. If it does, the manager is already installed: tell the user, and use `UPDATE.en.md` instead of this file;
-- the versions of Node.js (`node --version`, 20 or newer is required), Git and OpenCode (`opencode --version`; OpenCode 1.x is supported). If OpenCode is not installed or Node.js is too old, tell the user and stop. Do not install them without asking.
+- the versions of Node.js (`node --version`, 20 or newer is required), Git and OpenCode (`opencode --version`; OpenCode 1.x is supported). If OpenCode is not installed or Node.js is too old, tell the user and stop. Do not install them without asking. These tools must exist in the runtime that executes OpenCode (for example the Linux distribution under WSL), not only in your shell: Git, Node.js 20 or newer, Bash and the package manager of the project lockfile. Step 13 checks this with `preflight`.
 
 Then show the plan of the next steps and wait for the go-ahead.
 
@@ -189,9 +189,10 @@ Run:
 <ai-agent> validate
 <ai-agent> version
 <ai-agent> status
+<ai-agent> preflight
 ```
 
-Report problems with the exact output (the `FAIL` and `WARN` lines and the `error:` lines). Do not hide a warning. Do not fix a failure by editing the engine: tell the user the cause. Optionally, when the user wants to see the panel, enable it with the user's consent (`<ai-agent> config set web.enabled true`) and run `<ai-agent> web start`.
+Report problems with the exact output (the `FAIL` and `WARN` lines and the `error:` lines). `preflight` makes no model request: a missing tool or a permission issue it reports is an environment problem, so tell the user the cause and do not change global permissions to hide it. Optional tools (`pwsh`, `powershell`) give a warning only. Do not hide a warning. Do not fix a failure by editing the engine: tell the user the cause. Optionally, when the user wants to see the panel, enable it with the user's consent (`<ai-agent> config set web.enabled true`) and run `<ai-agent> web start`.
 
 ## Step 14: Final report and the user's task
 

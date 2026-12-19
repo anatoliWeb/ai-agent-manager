@@ -149,9 +149,10 @@ node .opencode/ai-agent-bootstrap.mjs --check
 <ai-agent> validate
 <ai-agent> version
 <ai-agent> status
+<ai-agent> preflight
 ```
 
-Report problems with the exact output (the `FAIL` and `WARN` lines and the `error:` lines). Compare the result with Step 6. If the user uses the web panel, check that `<ai-agent> web status` works, and tell the user to restart the panel and OpenCode so that they load the new code. Also review `git status --short`: the expected changes are the submodule pointer, the lock file, the bootstrap, possibly `package.json`, `.gitignore` and `.gitattributes` (the managed block of `.gitattributes` keeps the bootstrap and the lock file on LF line endings; it appears when an older host is updated for the first time).
+Report problems with the exact output (the `FAIL` and `WARN` lines and the `error:` lines). `preflight` (v0.2.5 and later) makes no model request and checks the tools in the runtime that executes OpenCode (Git, Node.js 20 or newer, Bash, the package manager of the lockfile) and the effective role permissions; a failure is an environment problem, so tell the user the cause and do not change global permissions. Optional tools (`pwsh`, `powershell`) give a warning only. Compare the result with Step 6. If the user uses the web panel, check that `<ai-agent> web status` works, and tell the user to restart the panel and OpenCode so that they load the new code. Also review `git status --short`: the expected changes are the submodule pointer, the lock file, the bootstrap, possibly `package.json`, `.gitignore` and `.gitattributes` (the managed block of `.gitattributes` keeps the bootstrap and the lock file on LF line endings; it appears when an older host is updated for the first time).
 
 ## Step 12: Roll back if needed
 

@@ -8,7 +8,7 @@ ai-agent-manager is a dependency-free Node.js (ESM) tool for [OpenCode](https://
 
 The manager does not depend on a vendor. Providers, models, profiles and roles are data files. GPT and Claude are the current seed entries only. OpenCode is the source of the available providers, models and their metadata. The manager invents none of them and tracks no cost or subscription.
 
-Release: 0.2.4. License: [MIT](LICENSE), copyright (c) 2026 anatoliWeb. Third-party licences: [docs/license.md](docs/license.md).
+Release: 0.2.5. License: [MIT](LICENSE), copyright (c) 2026 anatoliWeb. Third-party licences: [docs/license.md](docs/license.md).
 
 ## Quick Start
 
@@ -43,6 +43,7 @@ The instructions on `main` can change between releases, so read the prompt file 
 - Node.js 20 or newer.
 - OpenCode 1.x. Tested with 1.18.3. The adapter for OpenCode V1 is in `scripts/ai/lib/adapter`. OpenCode Desktop and CLI 2.x are not supported: there is no adapter, and the manager refuses them with an exact message ([docs/opencode-compatibility.md](docs/opencode-compatibility.md)).
 - Git (used by `doctor`, by the recovery prompt and by the pinned Git integration).
+- The tools must exist in the runtime that executes OpenCode, not only on your desktop: Git, Node.js 20 or newer, Bash, and the package manager of the project lockfile. Under WSL this means the Linux distribution, where Windows `git.exe` and `node.exe` do not count. `ai-agent preflight` checks this and runs before every supervised `run` and `resume` ([docs/installation.md](docs/installation.md#requirements)).
 - The manager has no runtime dependencies. `npm install` is needed only to run lint and format checks.
 
 ## Run from the manager repository
@@ -147,15 +148,15 @@ By hand, run from the project directory. `--root` selects the host project, `--f
 
 ```powershell
 git submodule add https://github.com/anatoliWeb/ai-agent-manager.git tools/ai-agent-manager
-git -C tools/ai-agent-manager checkout --detach v0.2.4
-node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.4 --dry-run
-node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.4
+git -C tools/ai-agent-manager checkout --detach v0.2.5
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.5 --dry-run
+node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . install --from tools/ai-agent-manager --version 0.2.5
 node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . doctor
 node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . validate
 node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root . git status
 ```
 
-Use the tag of the release you install in place of `v0.2.4` and `0.2.4`. When the host has a `package.json`, the installer adds the scripts `ai-agent` (`node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root .`) and `ai:prepare`; run them with your package manager, for example `npm run ai-agent -- doctor` or `pnpm ai-agent doctor`. Without a `package.json` it skips the scripts and never creates the file.
+Use the tag of the release you install in place of `v0.2.5` and `0.2.5`. When the host has a `package.json`, the installer adds the scripts `ai-agent` (`node tools/ai-agent-manager/scripts/ai/ai-agent.mjs --root .`) and `ai:prepare`; run them with your package manager, for example `npm run ai-agent -- doctor` or `pnpm ai-agent doctor`. Without a `package.json` it skips the scripts and never creates the file.
 
 A host that already runs in `pinned` or `vendored` mode moves to the submodule mode with `install --from tools/ai-agent-manager --version <x.y.z> --git-mode submodule`: a dry run first, then `--yes` (it backs up and removes the engine copies, never commits, and `install --rollback` undoes it). Details: [docs/git-integration.md](docs/git-integration.md#migration-of-a-pinned-or-vendored-host).
 
